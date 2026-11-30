@@ -332,6 +332,300 @@ class FinanceRepository(private val database: FinanceDatabase) {
         }
     }
 
+    suspend fun updateIncomeOrExpense(
+        transactionId: Long,
+        title: String,
+        amount: Double,
+        type: TransactionType,
+        categoryName: String,
+        accountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) {
+        require(amount > 0.0) { "El monto debe ser mayor a cero" }
+        require(type == TransactionType.INCOME || type == TransactionType.EXPENSE) {
+            "Tipo de movimiento inválido"
+        }
+        database.withTransaction {
+            val oldTx = dao.getTransactionById(transactionId) ?: error("Movimiento no encontrado")
+            val pendingBalances = mutableMapOf<Long, Pair<AccountEntity, Double>>()
+
+            // Clean up any old MSI link cleanly before applying the edited movement
+            handleOldMsiOnModeChange(oldTx, newIsMsiPurchase = false, keepPlanId = null, pendingBalances = pendingBalances)
+            applyBalanceRevertRaw(oldTx, pendingBalances)
+
+            val targetAcc = loadPendingAccount(accountId, pendingBalances) ?: error("Cuenta no encontrada")
+            val currentBal = pendingBalances[accountId]?.second ?: targetAcc.balance
+            val newBal = currentBal + singleDelta(targetAcc.accountType, type, amount)
+            pendingBalances[accountId] = targetAcc to newBal
+
+            flushPendingBalances(pendingBalances)
+
+            dao.updateTransaction(
+                oldTx.copy(
+                    title = title.trim(),
+                    amount = amount,
+                    type = type.name,
+                    category = categoryName.trim().ifEmpty { "Otros" },
+                    accountId = accountId,
+                    destinationAccountId = null,
+                    dateMillis = dateMillis,
+                    note = note.trim(),
+                    installmentPlanId = null,
+                )
+            )
+        }
+    }
+
+    suspend fun updateTransfer(
+        transactionId: Long,
+        title: String,
+        amount: Double,
+        fromAccountId: Long,
+        toAccountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) {
+        require(amount > 0.0) { "El monto debe ser mayor a cero" }
+        require(fromAccountId != toAccountId) { "Selecciona dos cuentas diferentes" }
+        database.withTransaction {
+            val oldTx = dao.getTransactionById(transactionId) ?: error("Movimiento no encontrado")
+            val pendingBalances = mutableMapOf<Long, Pair<AccountEntity, Double>>()
+
+            val existingPlan = oldTx.installmentPlanId?.let { dao.getInstallmentPlanById(it) }
+            val keepPlanId = if (
+                oldTx.transactionType == TransactionType.TRANSFER &&
+                existingPlan != null &&
+                existingPlan.creditCardAccountId == toAccountId
+            ) {
+                existingPlan.id
+            } else {
+                null
+            }
+
+            handleOldMsiOnModeChange(oldTx, newIsMsiPurchase = false, keepPlanId = keepPlanId, pendingBalances = pendingBalances)
+            applyBalanceRevertRaw(oldTx, pendingBalances)
+
+            val source = loadPendingAccount(fromAccountId, pendingBalances) ?: error("Cuenta de origen no encontrada")
+            val dest = loadPendingAccount(toAccountId, pendingBalances) ?: error("Cuenta de destino no encontrada")
+
+            val srcBal = pendingBalances[fromAccountId]?.second ?: source.balance
+            pendingBalances[fromAccountId] = source to (srcBal + transferSourceDelta(source.accountType, amount))
+
+            val dstBal = pendingBalances[toAccountId]?.second ?: dest.balance
+            pendingBalances[toAccountId] = dest to (dstBal + transferDestinationDelta(dest.accountType, amount))
+
+            flushPendingBalances(pendingBalances)
+
+            val resolvedCategory = when {
+                oldTx.transactionType == TransactionType.TRANSFER &&
+                    oldTx.categoryLabel.equals("Desembolso de Préstamo", ignoreCase = true) ->
+                    "Desembolso de Préstamo"
+                dest.accountType == AccountType.CREDIT -> "Pago de Tarjeta"
+                dest.accountType == AccountType.BANK_LOAN -> "Pago de Préstamo"
+                source.accountType == AccountType.LENT_LOAN -> "Cobro de Préstamo"
+                else -> "Transferencia"
+            }
+
+            dao.updateTransaction(
+                oldTx.copy(
+                    title = title.trim().ifEmpty { "${source.name} → ${dest.name}" },
+                    amount = amount,
+                    type = TransactionType.TRANSFER.name,
+                    category = resolvedCategory,
+                    accountId = fromAccountId,
+                    destinationAccountId = toAccountId,
+                    dateMillis = dateMillis,
+                    note = note.trim(),
+                    installmentPlanId = keepPlanId,
+                )
+            )
+        }
+    }
+
+    suspend fun updateInstallmentPurchase(
+        transactionId: Long,
+        creditCardId: Long,
+        description: String,
+        totalAmount: Double,
+        totalMonths: Int,
+        categoryName: String,
+        startDateMillis: Long,
+        note: String,
+    ) {
+        require(totalAmount > 0.0) { "El monto debe ser mayor a cero" }
+        require(totalMonths >= 2) { "Los meses sin intereses deben ser al menos 2" }
+        database.withTransaction {
+            val oldTx = dao.getTransactionById(transactionId) ?: error("Movimiento no encontrado")
+            val pendingBalances = mutableMapOf<Long, Pair<AccountEntity, Double>>()
+
+            val card = loadPendingAccount(creditCardId, pendingBalances)
+                ?: error("Tarjeta de crédito no encontrada")
+            require(card.accountType == AccountType.CREDIT) {
+                "Las compras a meses sin intereses requieren una tarjeta de crédito"
+            }
+
+            val oldPlan = oldTx.installmentPlanId?.let { dao.getInstallmentPlanById(it) }
+            val isUpdatingExistingMsi = oldPlan != null && oldTx.transactionType == TransactionType.EXPENSE
+
+            if (!isUpdatingExistingMsi) {
+                handleOldMsiOnModeChange(oldTx, newIsMsiPurchase = true, keepPlanId = null, pendingBalances = pendingBalances)
+            }
+            applyBalanceRevertRaw(oldTx, pendingBalances)
+
+            val cardBal = pendingBalances[creditCardId]?.second ?: card.balance
+            pendingBalances[creditCardId] = card to (cardBal + singleDelta(card.accountType, TransactionType.EXPENSE, totalAmount))
+            flushPendingBalances(pendingBalances)
+
+            val cleanDesc = description.trim()
+            val resolvedCategory = categoryName.trim().ifEmpty { "Compras" }
+            val monthlyAmount = totalAmount / totalMonths.toDouble()
+
+            val finalPlanId = if (isUpdatingExistingMsi && oldPlan != null) {
+                dao.updateInstallmentPlan(
+                    oldPlan.copy(
+                        creditCardAccountId = creditCardId,
+                        description = cleanDesc,
+                        totalAmount = totalAmount,
+                        totalMonths = totalMonths,
+                        paidMonths = oldPlan.paidMonths.coerceAtMost(totalMonths),
+                        monthlyAmount = monthlyAmount,
+                        category = resolvedCategory,
+                        startDateMillis = startDateMillis,
+                    )
+                )
+                oldPlan.id
+            } else {
+                dao.insertInstallmentPlan(
+                    InstallmentPlanEntity(
+                        creditCardAccountId = creditCardId,
+                        description = cleanDesc,
+                        totalAmount = totalAmount,
+                        totalMonths = totalMonths,
+                        paidMonths = 0,
+                        monthlyAmount = monthlyAmount,
+                        category = resolvedCategory,
+                        startDateMillis = startDateMillis,
+                    )
+                )
+            }
+
+            dao.updateTransaction(
+                oldTx.copy(
+                    title = "$cleanDesc (${totalMonths} MSI)",
+                    amount = totalAmount,
+                    type = TransactionType.EXPENSE.name,
+                    category = resolvedCategory,
+                    accountId = creditCardId,
+                    destinationAccountId = null,
+                    dateMillis = startDateMillis,
+                    note = note.trim().ifEmpty { "Compra a $totalMonths meses sin intereses" },
+                    installmentPlanId = finalPlanId,
+                )
+            )
+        }
+    }
+
+    private suspend fun handleOldMsiOnModeChange(
+        oldTx: TransactionEntity,
+        newIsMsiPurchase: Boolean,
+        keepPlanId: Long?,
+        pendingBalances: MutableMap<Long, Pair<AccountEntity, Double>>,
+    ) {
+        val oldPlanId = oldTx.installmentPlanId ?: return
+        if (keepPlanId == oldPlanId) return
+
+        if (oldTx.transactionType == TransactionType.EXPENSE && !newIsMsiPurchase) {
+            // Converting an MSI purchase into a regular non-MSI movement:
+            // revert & delete any linked monthly MSI transfers, then delete the old plan.
+            val linkedTransfers = dao.getTransactionsByInstallmentPlanId(oldPlanId)
+                .filter { it.id != oldTx.id }
+            linkedTransfers.forEach { linked ->
+                applyBalanceRevertRaw(linked, pendingBalances)
+                dao.deleteTransactionById(linked.id)
+            }
+            dao.deleteInstallmentPlanById(oldPlanId)
+        } else if (oldTx.transactionType == TransactionType.TRANSFER) {
+            // Detaching or converting a monthly MSI quota payment rolls back paidMonths.
+            val plan = dao.getInstallmentPlanById(oldPlanId)
+            if (plan != null && plan.paidMonths > 0) {
+                dao.updateInstallmentPlan(plan.copy(paidMonths = max(0, plan.paidMonths - 1)))
+            }
+        }
+    }
+
+    private suspend fun loadPendingAccount(
+        accountId: Long,
+        pendingBalances: MutableMap<Long, Pair<AccountEntity, Double>>,
+    ): AccountEntity? {
+        val cached = pendingBalances[accountId]
+        if (cached != null) return cached.first
+        val fetched = dao.getAccountById(accountId) ?: return null
+        pendingBalances[accountId] = fetched to fetched.balance
+        return fetched
+    }
+
+    private suspend fun applyBalanceRevertRaw(
+        tx: TransactionEntity,
+        pendingBalances: MutableMap<Long, Pair<AccountEntity, Double>>,
+    ) {
+        when (tx.transactionType) {
+            TransactionType.INCOME, TransactionType.EXPENSE -> {
+                val acc = loadPendingAccount(tx.accountId, pendingBalances) ?: return
+                val bal = pendingBalances[tx.accountId]?.second ?: acc.balance
+                pendingBalances[tx.accountId] = acc to (bal - singleDelta(acc.accountType, tx.transactionType, tx.amount))
+            }
+            TransactionType.TRANSFER -> {
+                val src = loadPendingAccount(tx.accountId, pendingBalances)
+                if (src != null) {
+                    val srcBal = pendingBalances[tx.accountId]?.second ?: src.balance
+                    pendingBalances[tx.accountId] = src to (srcBal - transferSourceDelta(src.accountType, tx.amount))
+                }
+                val dstId = tx.destinationAccountId
+                if (dstId != null) {
+                    val dst = loadPendingAccount(dstId, pendingBalances)
+                    if (dst != null) {
+                        val dstBal = pendingBalances[dstId]?.second ?: dst.balance
+                        pendingBalances[dstId] = dst to (dstBal - transferDestinationDelta(dst.accountType, tx.amount))
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun flushPendingBalances(
+        pendingBalances: Map<Long, Pair<AccountEntity, Double>>,
+    ) {
+        pendingBalances.values.forEach { (account, rawBalance) ->
+            val finalBalance = when (account.accountType) {
+                AccountType.CREDIT, AccountType.BANK_LOAN, AccountType.LENT_LOAN -> max(0.0, rawBalance)
+                AccountType.SAVINGS, AccountType.DEBIT, AccountType.CASH -> rawBalance
+            }
+            dao.updateAccount(account.copy(balance = finalBalance))
+        }
+    }
+
+    private fun singleDelta(
+        accountType: AccountType,
+        transactionType: TransactionType,
+        amount: Double,
+    ): Double = when (accountType) {
+        AccountType.CREDIT, AccountType.BANK_LOAN, AccountType.LENT_LOAN ->
+            if (transactionType == TransactionType.EXPENSE) amount else -amount
+        AccountType.SAVINGS, AccountType.DEBIT, AccountType.CASH ->
+            if (transactionType == TransactionType.INCOME) amount else -amount
+    }
+
+    private fun transferSourceDelta(accountType: AccountType, amount: Double): Double = when (accountType) {
+        AccountType.CREDIT, AccountType.BANK_LOAN -> amount
+        AccountType.LENT_LOAN, AccountType.SAVINGS, AccountType.DEBIT, AccountType.CASH -> -amount
+    }
+
+    private fun transferDestinationDelta(accountType: AccountType, amount: Double): Double = when (accountType) {
+        AccountType.CREDIT, AccountType.BANK_LOAN -> -amount
+        AccountType.SAVINGS, AccountType.DEBIT, AccountType.CASH, AccountType.LENT_LOAN -> amount
+    }
+
     private suspend fun revertTransactionBalancesOnly(tx: TransactionEntity) {
         when (tx.transactionType) {
             TransactionType.INCOME, TransactionType.EXPENSE -> {

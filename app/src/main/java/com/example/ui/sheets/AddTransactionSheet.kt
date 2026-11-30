@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.CategoryEntity
+import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.ui.components.AccountPickerField
 import com.example.ui.components.FinanceComboBox
@@ -59,6 +61,7 @@ import com.example.ui.components.categoryIconByName
 import com.example.ui.theme.JetBrainsMono
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
+import java.util.Locale
 
 enum class MovementSheetMode(val labelEs: String) {
     EXPENSE("Gasto"),
@@ -84,6 +87,8 @@ private val MsiPresets = listOf(
 fun AddTransactionSheet(
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
+    editingTransaction: TransactionEntity? = null,
+    editingInstallmentPlan: InstallmentPlanEntity? = null,
     initialMode: MovementSheetMode = MovementSheetMode.EXPENSE,
     preselectedAccountId: Long? = null,
     preselectedDestinationId: Long? = null,
@@ -117,25 +122,86 @@ fun AddTransactionSheet(
         startDateMillis: Long,
         note: String,
     ) -> Unit,
+    onUpdateIncomeOrExpense: (
+        transactionId: Long,
+        title: String,
+        amount: Double,
+        type: TransactionType,
+        categoryName: String,
+        accountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onUpdateTransfer: (
+        transactionId: Long,
+        title: String,
+        amount: Double,
+        fromAccountId: Long,
+        toAccountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onUpdateInstallment: (
+        transactionId: Long,
+        creditCardId: Long,
+        description: String,
+        totalAmount: Double,
+        totalMonths: Int,
+        categoryName: String,
+        startDateMillis: Long,
+        note: String,
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isEditing = editingTransaction != null
+    val isEditingMsiPurchase = editingTransaction != null &&
+        editingTransaction.transactionType == TransactionType.EXPENSE &&
+        editingInstallmentPlan != null
     val creditCards = remember(accounts) { accounts.filter { it.accountType == AccountType.CREDIT } }
 
-    var mode by remember { mutableStateOf(initialMode) }
-    var title by remember { mutableStateOf("") }
-    var amountText by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var selectedDateMillis by remember { mutableLongStateOf(initialDateMillis ?: System.currentTimeMillis()) }
+    val resolvedInitialMode = remember(editingTransaction?.id, editingInstallmentPlan?.id, initialMode) {
+        when {
+            isEditingMsiPurchase -> MovementSheetMode.MSI
+            editingTransaction != null -> when (editingTransaction.transactionType) {
+                TransactionType.EXPENSE -> MovementSheetMode.EXPENSE
+                TransactionType.INCOME -> MovementSheetMode.INCOME
+                TransactionType.TRANSFER -> MovementSheetMode.TRANSFER
+            }
+            else -> initialMode
+        }
+    }
+
+    var mode by remember(editingTransaction?.id) { mutableStateOf(resolvedInitialMode) }
+    var title by remember(editingTransaction?.id, editingInstallmentPlan?.id) {
+        mutableStateOf(
+            when {
+                isEditingMsiPurchase -> editingInstallmentPlan?.description ?: editingTransaction?.title.orEmpty()
+                editingTransaction != null -> editingTransaction.title
+                else -> ""
+            }
+        )
+    }
+    var amountText by remember(editingTransaction?.id) {
+        mutableStateOf(
+            editingTransaction?.let { String.format(Locale.US, "%.2f", it.amount) }.orEmpty()
+        )
+    }
+    var note by remember(editingTransaction?.id) { mutableStateOf(editingTransaction?.note.orEmpty()) }
+    var selectedDateMillis by remember(editingTransaction?.id, initialDateMillis) {
+        mutableLongStateOf(editingTransaction?.dateMillis ?: initialDateMillis ?: System.currentTimeMillis())
+    }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    var selectedAccountId by remember(accounts, preselectedAccountId, mode) {
+    var selectedAccountId by remember(editingTransaction?.id, accounts, preselectedAccountId) {
         val defaultId = when {
-            mode == MovementSheetMode.MSI -> {
+            editingTransaction != null && accounts.any { it.id == editingTransaction.accountId } ->
+                editingTransaction.accountId
+            resolvedInitialMode == MovementSheetMode.MSI -> {
                 creditCards.firstOrNull { it.id == preselectedAccountId }?.id
                     ?: creditCards.firstOrNull()?.id
             }
             preselectedAccountId != null && accounts.any { it.id == preselectedAccountId } -> preselectedAccountId
-            mode == MovementSheetMode.TRANSFER -> {
+            resolvedInitialMode == MovementSheetMode.TRANSFER -> {
                 accounts.firstOrNull { it.accountType.isLiquidAsset && it.id != preselectedDestinationId }?.id
                     ?: accounts.firstOrNull { it.id != preselectedDestinationId }?.id
             }
@@ -144,26 +210,46 @@ fun AddTransactionSheet(
         mutableStateOf(defaultId)
     }
 
-    var destinationAccountId by remember(accounts, preselectedDestinationId, selectedAccountId) {
+    var destinationAccountId by remember(editingTransaction?.id, accounts, preselectedDestinationId) {
         val defaultDest = when {
-            preselectedDestinationId != null && accounts.any { it.id == preselectedDestinationId } -> preselectedDestinationId
+            editingTransaction?.destinationAccountId != null &&
+                accounts.any { it.id == editingTransaction.destinationAccountId } ->
+                editingTransaction.destinationAccountId
+            preselectedDestinationId != null && accounts.any { it.id == preselectedDestinationId } ->
+                preselectedDestinationId
             else -> accounts.firstOrNull { it.id != selectedAccountId }?.id
         }
         mutableStateOf(defaultDest)
     }
 
-    val filteredCategories = remember(categories, mode) {
+    val filteredCategories = remember(categories, mode, editingTransaction?.id) {
         val wantIncome = mode == MovementSheetMode.INCOME
-        val list = categories.filter { it.isIncome == wantIncome }
-        if (list.isNotEmpty()) list else categories
+        val base = categories.filter { it.isIncome == wantIncome }.ifEmpty { categories }
+        val editCat = editingTransaction?.categoryLabel?.trim().orEmpty()
+        val sameSideAsOriginal = editingTransaction != null &&
+            ((editingTransaction.transactionType == TransactionType.INCOME) == wantIncome)
+        if (sameSideAsOriginal && editCat.isNotEmpty() && base.none { it.name.equals(editCat, ignoreCase = true) }) {
+            listOf(CategoryEntity(id = -1L, name = editCat, isIncome = wantIncome)) + base
+        } else {
+            base
+        }
     }
 
-    var selectedCategory by remember(filteredCategories, mode) {
-        mutableStateOf(filteredCategories.firstOrNull())
+    var selectedCategory by remember(editingTransaction?.id, filteredCategories) {
+        val matched = editingTransaction?.categoryLabel?.let { catLabel ->
+            filteredCategories.firstOrNull { it.name.equals(catLabel, ignoreCase = true) }
+        }
+        mutableStateOf(matched ?: filteredCategories.firstOrNull())
     }
 
-    var selectedMsiPreset by remember { mutableStateOf(MsiPresets[1]) } // 6 MSI default
-    var customMsiMonthsText by remember { mutableStateOf("6") }
+    var selectedMsiPreset by remember(editingTransaction?.id, editingInstallmentPlan?.id) {
+        val initialMonths = editingInstallmentPlan?.totalMonths ?: 6
+        val matchingPreset = MsiPresets.firstOrNull { it.months == initialMonths } ?: MsiPresets.last()
+        mutableStateOf(matchingPreset)
+    }
+    var customMsiMonthsText by remember(editingTransaction?.id, editingInstallmentPlan?.id) {
+        mutableStateOf((editingInstallmentPlan?.totalMonths ?: 6).toString())
+    }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     if (showDatePicker) {
@@ -201,7 +287,7 @@ fun AddTransactionSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Registrar movimiento",
+                text = if (isEditing) "Editar movimiento" else "Registrar movimiento",
                 style = MaterialTheme.typography.headlineSmall,
             )
 
@@ -211,6 +297,18 @@ fun AddTransactionSheet(
                         selected = mode == item,
                         onClick = {
                             mode = item
+                            if (item == MovementSheetMode.MSI && creditCards.none { it.id == selectedAccountId }) {
+                                selectedAccountId = creditCards.firstOrNull()?.id
+                            } else if (item == MovementSheetMode.TRANSFER) {
+                                if (selectedAccountId == null) {
+                                    selectedAccountId = accounts.firstOrNull()?.id
+                                }
+                                if (destinationAccountId == null || destinationAccountId == selectedAccountId) {
+                                    destinationAccountId = accounts.firstOrNull { it.id != selectedAccountId }?.id
+                                }
+                            } else if (selectedAccountId == null) {
+                                selectedAccountId = accounts.firstOrNull()?.id
+                            }
                             errorMessage = null
                         },
                         shape = SegmentedButtonDefaults.itemShape(index, MovementSheetMode.entries.size),
@@ -528,15 +626,29 @@ fun AddTransactionSheet(
                             MovementSheetMode.EXPENSE, MovementSheetMode.INCOME -> {
                                 val catName = selectedCategory?.name ?: "Otros"
                                 val resolvedTitle = title.trim().ifEmpty { catName }
-                                onRecordIncomeOrExpense(
-                                    resolvedTitle,
-                                    amount,
-                                    if (mode == MovementSheetMode.INCOME) TransactionType.INCOME else TransactionType.EXPENSE,
-                                    catName,
-                                    sourceId,
-                                    selectedDateMillis,
-                                    note,
-                                )
+                                val txType = if (mode == MovementSheetMode.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+                                if (editingTransaction != null) {
+                                    onUpdateIncomeOrExpense(
+                                        editingTransaction.id,
+                                        resolvedTitle,
+                                        amount,
+                                        txType,
+                                        catName,
+                                        sourceId,
+                                        selectedDateMillis,
+                                        note,
+                                    )
+                                } else {
+                                    onRecordIncomeOrExpense(
+                                        resolvedTitle,
+                                        amount,
+                                        txType,
+                                        catName,
+                                        sourceId,
+                                        selectedDateMillis,
+                                        note,
+                                    )
+                                }
                             }
 
                             MovementSheetMode.TRANSFER -> {
@@ -545,7 +657,19 @@ fun AddTransactionSheet(
                                     errorMessage = "Selecciona una cuenta de destino diferente."
                                     return@Button
                                 }
-                                onRecordTransfer(title, amount, sourceId, destId, selectedDateMillis, note)
+                                if (editingTransaction != null) {
+                                    onUpdateTransfer(
+                                        editingTransaction.id,
+                                        title,
+                                        amount,
+                                        sourceId,
+                                        destId,
+                                        selectedDateMillis,
+                                        note,
+                                    )
+                                } else {
+                                    onRecordTransfer(title, amount, sourceId, destId, selectedDateMillis, note)
+                                }
                             }
 
                             MovementSheetMode.MSI -> {
@@ -560,15 +684,28 @@ fun AddTransactionSheet(
                                 }
                                 val catName = selectedCategory?.name ?: "Compras"
                                 val desc = title.trim().ifEmpty { catName }
-                                onRecordInstallment(
-                                    sourceId,
-                                    desc,
-                                    amount,
-                                    months,
-                                    catName,
-                                    selectedDateMillis,
-                                    note,
-                                )
+                                if (editingTransaction != null) {
+                                    onUpdateInstallment(
+                                        editingTransaction.id,
+                                        sourceId,
+                                        desc,
+                                        amount,
+                                        months,
+                                        catName,
+                                        selectedDateMillis,
+                                        note,
+                                    )
+                                } else {
+                                    onRecordInstallment(
+                                        sourceId,
+                                        desc,
+                                        amount,
+                                        months,
+                                        catName,
+                                        selectedDateMillis,
+                                        note,
+                                    )
+                                }
                             }
                         }
                     },
@@ -577,7 +714,7 @@ fun AddTransactionSheet(
                         .weight(1.3f)
                         .testTag("save_tx_button"),
                 ) {
-                    Text("Guardar")
+                    Text(if (isEditing) "Guardar cambios" else "Guardar")
                 }
             }
 

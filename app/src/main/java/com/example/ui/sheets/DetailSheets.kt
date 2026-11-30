@@ -523,6 +523,7 @@ fun TransactionDetailSheet(
     installmentPlans: List<InstallmentPlanEntity>,
     hideBalances: Boolean,
     onDismiss: () -> Unit,
+    onEdit: (TransactionEntity) -> Unit,
     onDelete: (TransactionEntity) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -662,17 +663,22 @@ fun TransactionDetailSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Cerrar")
-                }
                 Button(
+                    onClick = { onEdit(transaction) },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("tx_detail_edit_button"),
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Editar")
+                }
+                OutlinedButton(
                     onClick = { onDelete(transaction) },
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("tx_detail_delete_button"),

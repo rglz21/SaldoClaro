@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
@@ -110,6 +111,7 @@ fun TransactionsScreen(
     viewMode: TransactionsViewMode,
     onViewModeChange: (TransactionsViewMode) -> Unit,
     onTransactionClick: (TransactionEntity) -> Unit,
+    onEditTransaction: (TransactionEntity) -> Unit,
     onOpenAddMovement: (MovementSheetMode, Long?) -> Unit,
     onDeleteTransaction: (Long) -> Unit,
     onScheduleForDate: (Long) -> Unit = {},
@@ -347,6 +349,7 @@ fun TransactionsScreen(
                 onAddForDate = { dateMillis -> onOpenAddMovement(MovementSheetMode.EXPENSE, dateMillis) },
                 onScheduleForDate = onScheduleForDate,
                 onTransactionClick = onTransactionClick,
+                onRequestEdit = onEditTransaction,
                 onRequestDelete = { tx -> pendingDelete = tx },
                 onScheduledClick = onScheduledClick,
                 onExecuteScheduledNow = onExecuteScheduledNow,
@@ -776,16 +779,31 @@ fun TransactionsScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = amountColor,
                                     )
-                                    IconButton(
-                                        onClick = { pendingDelete = tx },
-                                        modifier = Modifier.size(36.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Eliminar movimiento",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { onEditTransaction(tx) },
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .testTag("tx_edit_${tx.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = "Editar movimiento",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { pendingDelete = tx },
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Eliminar movimiento",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }

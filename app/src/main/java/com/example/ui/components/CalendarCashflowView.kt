@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Handshake
@@ -123,6 +124,7 @@ fun CalendarCashflowView(
     onAddForDate: (Long) -> Unit,
     onScheduleForDate: (Long) -> Unit = {},
     onTransactionClick: (TransactionEntity) -> Unit,
+    onRequestEdit: (TransactionEntity) -> Unit = {},
     onRequestDelete: (TransactionEntity) -> Unit,
     onScheduledClick: (ScheduledPaymentEntity) -> Unit = {},
     onExecuteScheduledNow: (ScheduledPaymentEntity) -> Unit = {},
@@ -1005,16 +1007,31 @@ fun CalendarCashflowView(
                                 fontWeight = FontWeight.Bold,
                                 color = amountColor,
                             )
-                            IconButton(
-                                onClick = { onRequestDelete(tx) },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Eliminar movimiento",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onRequestEdit(tx) },
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .testTag("cal_tx_edit_${tx.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Editar movimiento",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRequestDelete(tx) },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Eliminar movimiento",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }

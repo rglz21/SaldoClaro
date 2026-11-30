@@ -462,6 +462,94 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateIncomeOrExpense(
+        transactionId: Long,
+        title: String,
+        amount: Double,
+        type: TransactionType,
+        categoryName: String,
+        accountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.updateIncomeOrExpense(
+                    transactionId = transactionId,
+                    title = title,
+                    amount = amount,
+                    type = type,
+                    categoryName = categoryName,
+                    accountId = accountId,
+                    dateMillis = dateMillis,
+                    note = note,
+                )
+            }.onSuccess {
+                postMessage("Movimiento actualizado y saldos ajustados")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo actualizar el movimiento")
+            }
+        }
+    }
+
+    fun updateTransfer(
+        transactionId: Long,
+        title: String,
+        amount: Double,
+        fromAccountId: Long,
+        toAccountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.updateTransfer(
+                    transactionId = transactionId,
+                    title = title,
+                    amount = amount,
+                    fromAccountId = fromAccountId,
+                    toAccountId = toAccountId,
+                    dateMillis = dateMillis,
+                    note = note,
+                )
+            }.onSuccess {
+                postMessage("Transferencia actualizada y saldos ajustados")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo actualizar la transferencia")
+            }
+        }
+    }
+
+    fun updateInstallmentPurchase(
+        transactionId: Long,
+        creditCardId: Long,
+        description: String,
+        totalAmount: Double,
+        totalMonths: Int,
+        categoryName: String,
+        startDateMillis: Long,
+        note: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.updateInstallmentPurchase(
+                    transactionId = transactionId,
+                    creditCardId = creditCardId,
+                    description = description,
+                    totalAmount = totalAmount,
+                    totalMonths = totalMonths,
+                    categoryName = categoryName,
+                    startDateMillis = startDateMillis,
+                    note = note,
+                )
+            }.onSuccess {
+                postMessage("Compra MSI actualizada y saldos ajustados")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo actualizar la compra MSI")
+            }
+        }
+    }
+
     // --- Scheduled Payments & Subscriptions ---
 
     fun saveScheduledPayment(payment: ScheduledPaymentEntity) {

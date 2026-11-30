@@ -131,6 +131,7 @@ private data class MovementSheetRequest(
     val sourceAccountId: Long? = null,
     val destinationAccountId: Long? = null,
     val initialDateMillis: Long? = null,
+    val editing: TransactionEntity? = null,
 )
 
 private data class AccountSheetRequest(
@@ -527,6 +528,7 @@ fun SaldoClaroApp(
                                 viewMode = transactionsViewMode,
                                 onViewModeChange = { transactionsViewMode = it },
                                 onTransactionClick = { tx -> detailTransaction = tx },
+                                onEditTransaction = { tx -> movementSheet = MovementSheetRequest(editing = tx) },
                                 onOpenAddMovement = { mode, dateMillis ->
                                     movementSheet = MovementSheetRequest(mode = mode, initialDateMillis = dateMillis)
                                 },
@@ -684,15 +686,24 @@ fun SaldoClaroApp(
             installmentPlans = state.installmentPlans,
             hideBalances = state.hideBalances,
             onDismiss = { detailTransaction = null },
+            onEdit = { target ->
+                detailTransaction = null
+                movementSheet = MovementSheetRequest(editing = target)
+            },
             onDelete = { target -> pendingDeleteTxFromDetail = target },
         )
     }
 
     // Create / Edit Modal Bottom Sheets
     movementSheet?.let { req ->
+        val editingPlan = req.editing?.installmentPlanId?.let { pid ->
+            state.installmentPlans.firstOrNull { it.id == pid }
+        }
         AddTransactionSheet(
             accounts = state.accounts,
             categories = state.categories,
+            editingTransaction = req.editing,
+            editingInstallmentPlan = editingPlan,
             initialMode = req.mode,
             preselectedAccountId = req.sourceAccountId,
             preselectedDestinationId = req.destinationAccountId,
@@ -712,6 +723,18 @@ fun SaldoClaroApp(
             },
             onRecordInstallment = { cardId, desc, totalAmt, months, catName, dateMillis, note ->
                 viewModel.recordInstallmentPurchase(cardId, desc, totalAmt, months, catName, dateMillis, note)
+                movementSheet = null
+            },
+            onUpdateIncomeOrExpense = { txId, title, amount, type, categoryName, accountId, dateMillis, note ->
+                viewModel.updateIncomeOrExpense(txId, title, amount, type, categoryName, accountId, dateMillis, note)
+                movementSheet = null
+            },
+            onUpdateTransfer = { txId, title, amount, fromId, toId, dateMillis, note ->
+                viewModel.updateTransfer(txId, title, amount, fromId, toId, dateMillis, note)
+                movementSheet = null
+            },
+            onUpdateInstallment = { txId, cardId, desc, totalAmt, months, catName, dateMillis, note ->
+                viewModel.updateInstallmentPurchase(txId, cardId, desc, totalAmt, months, catName, dateMillis, note)
                 movementSheet = null
             },
         )
