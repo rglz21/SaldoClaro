@@ -3,11 +3,13 @@ package com.example.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.rounded.SportsGymnastics
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,16 +53,19 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,10 +86,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountType
 import com.example.data.model.FinanceCategory
 import com.example.ui.theme.ChartPalette
+import com.example.ui.theme.LocalFinanceColors
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -234,6 +242,13 @@ fun GestureSafeModalBottomSheet(
             onDismissRequest()
         },
         sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = LocalFinanceColors.current.interactiveBorder,
+            )
+        },
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = !blockBackDismiss,
         ),
@@ -365,12 +380,76 @@ fun <T> FinanceComboBox(
 }
 
 @Composable
+fun BorderedIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = LocalFinanceColors.current.elevatedSurface,
+    iconTint: Color = MaterialTheme.colorScheme.onSurface,
+    borderColor: Color = LocalFinanceColors.current.interactiveBorder,
+    buttonSize: Dp = 38.dp,
+    iconSize: Dp = 19.dp,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = modifier.minimumInteractiveComponentSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = CircleShape,
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier.size(buttonSize),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = if (enabled) iconTint else iconTint.copy(alpha = 0.4f),
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun financeFilterChipColors(): SelectableChipColors {
+    val financeColors = LocalFinanceColors.current
+    return FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surface,
+        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = financeColors.raisedSurface,
+        selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+@Composable
+fun financeFilterChipBorder(selected: Boolean): BorderStroke {
+    val financeColors = LocalFinanceColors.current
+    return FilterChipDefaults.filterChipBorder(
+        enabled = true,
+        selected = selected,
+        borderColor = financeColors.interactiveBorder,
+        selectedBorderColor = MaterialTheme.colorScheme.primary,
+        borderWidth = 1.dp,
+        selectedBorderWidth = 1.5.dp,
+    )
+}
+
+@Composable
 fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
 ) {
+    val financeColors = LocalFinanceColors.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -385,11 +464,19 @@ fun SectionHeader(
             modifier = Modifier.weight(1f),
         )
         if (actionLabel != null && onActionClick != null) {
-            TextButton(onClick = onActionClick) {
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = onActionClick,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(34.dp),
+            ) {
                 Text(
                     text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -406,11 +493,12 @@ fun EmptyFinanceCard(
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val financeColors = LocalFinanceColors.current
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.subtleBorder),
     ) {
         Column(
             modifier = Modifier
@@ -422,13 +510,14 @@ fun EmptyFinanceCard(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(financeColors.elevatedSurface)
+                    .border(1.dp, financeColors.interactiveBorder, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -451,6 +540,7 @@ fun EmptyFinanceCard(
                 Button(
                     onClick = onActionClick,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.testTag(actionTestTag),
                 ) {
                     Text(actionLabel)
@@ -472,6 +562,7 @@ fun PillBadge(
         color = containerColor,
         contentColor = contentColor,
         shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, LocalFinanceColors.current.subtleBorder),
     ) {
         Text(
             text = text,
@@ -494,14 +585,15 @@ fun QuickActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val financeColors = LocalFinanceColors.current
     Surface(
         modifier = modifier
             .testTag(testTag)
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surface,
+        color = financeColors.elevatedSurface,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
     ) {
         Column(
             modifier = Modifier
@@ -513,7 +605,8 @@ fun QuickActionTile(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(containerColor),
+                    .background(financeColors.raisedSurface)
+                    .border(1.dp, financeColors.interactiveBorder, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -527,6 +620,7 @@ fun QuickActionTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -540,8 +634,9 @@ fun QuickActionTile(
 fun LocalStorageNoticeBanner(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, LocalFinanceColors.current.subtleBorder),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -550,7 +645,7 @@ fun LocalStorageNoticeBanner(modifier: Modifier = Modifier) {
             Icon(
                 imageVector = Icons.Rounded.AccountBalanceWallet,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(10.dp))

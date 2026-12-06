@@ -225,7 +225,7 @@ object PaymentNotificationManager {
             postEventNotification(
                 context = context,
                 notificationId = 777001,
-                title = "Recordatorios de SaldoClaro activos",
+                title = "Recordatorios de FinanR activos",
                 body = "Te avisaremos automáticamente el día de cada pago, corte o ingreso frecuente.",
             )
             "Notificación de prueba enviada"

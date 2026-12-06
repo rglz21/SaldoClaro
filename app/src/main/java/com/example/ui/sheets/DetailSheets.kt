@@ -2,6 +2,7 @@ package com.example.ui.sheets
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -139,13 +139,14 @@ fun AccountDetailSheet(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(financeColors.elevatedSurface)
+                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = accountTypeIcon(account.accountType),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -172,8 +173,9 @@ fun AccountDetailSheet(
 
             // Balance Hero Card
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                color = financeColors.elevatedSurface,
                 shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,9 +186,11 @@ fun AccountDetailSheet(
                         else -> "Saldo actual disponible"
                     }
                     val balanceColor = when (account.accountType) {
-                        AccountType.CREDIT, AccountType.BANK_LOAN -> financeColors.expense
-                        AccountType.LENT_LOAN -> financeColors.warning
-                        else -> if (account.balance >= 0) financeColors.income else financeColors.expense
+                        AccountType.CREDIT, AccountType.BANK_LOAN ->
+                            if (account.balance > 0.004) financeColors.expense else financeColors.neutral
+                        AccountType.LENT_LOAN ->
+                            if (account.balance > 0.004) financeColors.income else financeColors.neutral
+                        else -> financeColors.amountColor(account.balance)
                     }
                     Text(
                         text = balanceLabel,
@@ -226,8 +230,11 @@ fun AccountDetailSheet(
                                 text = FinanceFormatters.currency(totalIn, hideBalances),
                                 style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = if (account.accountType == AccountType.LENT_LOAN) financeColors.warning
-                                else financeColors.income,
+                                color = when {
+                                    totalIn <= 0.004 -> financeColors.neutral
+                                    account.accountType == AccountType.LENT_LOAN -> financeColors.neutral
+                                    else -> financeColors.income
+                                },
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -240,8 +247,11 @@ fun AccountDetailSheet(
                                 text = FinanceFormatters.currency(totalOut, hideBalances),
                                 style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = if (account.accountType == AccountType.LENT_LOAN) financeColors.income
-                                else financeColors.expense,
+                                color = when {
+                                    totalOut <= 0.004 -> financeColors.neutral
+                                    account.accountType == AccountType.LENT_LOAN -> financeColors.income
+                                    else -> financeColors.expense
+                                },
                             )
                         }
                     }
@@ -254,7 +264,7 @@ fun AccountDetailSheet(
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, financeColors.subtleBorder),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,7 +275,7 @@ fun AccountDetailSheet(
                             DetailInfoRow("Próximo pago (día ${account.paymentDueDay})", "${FinanceFormatters.shortDate(creditCardSummary.nextPaymentDue.dateMillis)} (en ${creditCardSummary.nextPaymentDue.daysRemaining}d)")
                             if (creditCardSummary.activeInstallments.isNotEmpty()) {
                                 DetailInfoRow("Saldo revolvente", FinanceFormatters.currency(creditCardSummary.revolvingBalance, hideBalances), mono = true)
-                                DetailInfoRow("MSI mensual (${creditCardSummary.activeInstallments.size})", FinanceFormatters.currency(creditCardSummary.monthlyMsiAmount, hideBalances), mono = true, valueColor = financeColors.warning)
+                                DetailInfoRow("MSI mensual (${creditCardSummary.activeInstallments.size})", FinanceFormatters.currency(creditCardSummary.monthlyMsiAmount, hideBalances), mono = true, valueColor = financeColors.expense)
                             }
                         }
                     }
@@ -352,6 +362,7 @@ fun AccountDetailSheet(
                 Button(
                     onClick = onTransferOrPay,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("account_detail_primary_action"),
@@ -371,6 +382,11 @@ fun AccountDetailSheet(
                     FilledTonalButton(
                         onClick = onAddMovement,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = financeColors.elevatedSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -381,6 +397,11 @@ fun AccountDetailSheet(
                 OutlinedButton(
                     onClick = onEdit,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = "Editar cuenta", modifier = Modifier.size(18.dp))
@@ -438,9 +459,9 @@ fun AccountDetailSheet(
                         }
 
                         Surface(
-                            color = MaterialTheme.colorScheme.surface,
+                            color = financeColors.elevatedSurface,
                             shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.medium)
@@ -454,13 +475,14 @@ fun AccountDetailSheet(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(CircleShape)
-                                        .background(catColor.copy(alpha = 0.16f)),
+                                        .background(financeColors.raisedSurface)
+                                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = categoryIconByName(tx.categoryLabel, catMeta?.iconKey),
                                         contentDescription = null,
-                                        tint = catColor,
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(17.dp),
                                     )
                                 }
@@ -572,13 +594,14 @@ fun TransactionDetailSheet(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(catColor.copy(alpha = 0.16f)),
+                        .background(financeColors.elevatedSurface)
+                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = categoryIconByName(transaction.categoryLabel, catMeta?.iconKey),
                         contentDescription = null,
-                        tint = catColor,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -592,15 +615,16 @@ fun TransactionDetailSheet(
                     Spacer(Modifier.height(4.dp))
                     PillBadge(
                         text = typeBadgeLabel,
-                        containerColor = amountColor.copy(alpha = 0.14f),
-                        contentColor = amountColor,
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
 
             Surface(
-                color = amountColor.copy(alpha = 0.08f),
+                color = financeColors.elevatedSurface,
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -627,7 +651,7 @@ fun TransactionDetailSheet(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -641,7 +665,7 @@ fun TransactionDetailSheet(
                         DetailInfoRow(
                             if (isLoanRepayment) "Cuenta receptora (a favor)" else "Cuenta destino",
                             dstAccount.name,
-                            valueColor = if (isLoanRepayment) financeColors.income else MaterialTheme.colorScheme.onSurface,
+                            valueColor = MaterialTheme.colorScheme.onSurface,
                         )
                     } else {
                         DetailInfoRow("Cuenta", srcAccount?.name ?: "Cuenta")
@@ -650,7 +674,7 @@ fun TransactionDetailSheet(
                         DetailInfoRow(
                             "Plan MSI",
                             "${linkedPlan.description} (${linkedPlan.paidMonths}/${linkedPlan.totalMonths} meses)",
-                            valueColor = financeColors.warning,
+                            valueColor = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     if (transaction.note.isNotBlank()) {
@@ -666,6 +690,7 @@ fun TransactionDetailSheet(
                 Button(
                     onClick = { onEdit(transaction) },
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("tx_detail_edit_button"),
@@ -677,8 +702,11 @@ fun TransactionDetailSheet(
                 OutlinedButton(
                     onClick = { onDelete(transaction) },
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("tx_detail_delete_button"),
@@ -720,19 +748,6 @@ fun ScheduledDetailSheet(
         transactions.filter { it.scheduledPaymentId == item.id }
     }
 
-    val accentColor = when {
-        isIncome -> financeColors.income
-        isOneTime -> MaterialTheme.colorScheme.primary
-        isSub -> financeColors.transfer
-        else -> financeColors.warning
-    }
-    val containerColor = when {
-        isIncome -> financeColors.incomeContainer
-        isOneTime -> MaterialTheme.colorScheme.primaryContainer
-        isSub -> financeColors.transferContainer
-        else -> financeColors.warningContainer
-    }
-
     GestureSafeModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -750,7 +765,8 @@ fun ScheduledDetailSheet(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(containerColor),
+                        .background(financeColors.elevatedSurface)
+                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -761,7 +777,7 @@ fun ScheduledDetailSheet(
                             RecurringKind.RECURRING_BILL -> Icons.Rounded.Bolt
                         },
                         contentDescription = null,
-                        tint = accentColor,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -797,14 +813,36 @@ fun ScheduledDetailSheet(
                             isOneTime -> "Monto a pagar"
                             else -> "Monto por cobro"
                         },
-                        value = (if (isIncome) "+" else "") + FinanceFormatters.currency(item.amount, hideBalances),
+                        value = (if (isIncome) "+" else "-") + FinanceFormatters.currency(item.amount, hideBalances),
                         mono = true,
-                        valueColor = if (isIncome) financeColors.income else MaterialTheme.colorScheme.onSurface,
+                        valueColor = when {
+                            item.amount <= 0.004 -> financeColors.neutral
+                            isIncome -> financeColors.income
+                            else -> financeColors.expense
+                        },
                     )
                     DetailInfoRow("Frecuencia", item.recurrenceFrequency.labelEs)
                     if (!isOneTime) {
-                        DetailInfoRow("Equivalente mensual", FinanceFormatters.currency(monthlyEquivalent, hideBalances), mono = true)
-                        DetailInfoRow("Proyección anual", FinanceFormatters.currency(yearlyEquivalent, hideBalances), mono = true)
+                        DetailInfoRow(
+                            "Equivalente mensual",
+                            FinanceFormatters.currency(monthlyEquivalent, hideBalances),
+                            mono = true,
+                            valueColor = when {
+                                monthlyEquivalent <= 0.004 -> financeColors.neutral
+                                isIncome -> financeColors.income
+                                else -> financeColors.expense
+                            },
+                        )
+                        DetailInfoRow(
+                            "Proyección anual",
+                            FinanceFormatters.currency(yearlyEquivalent, hideBalances),
+                            mono = true,
+                            valueColor = when {
+                                yearlyEquivalent <= 0.004 -> financeColors.neutral
+                                isIncome -> financeColors.income
+                                else -> financeColors.expense
+                            },
+                        )
                     }
                     DetailInfoRow(
                         if (isIncome) "Cuenta receptora" else "Cuenta / tarjeta",
@@ -839,6 +877,7 @@ fun ScheduledDetailSheet(
                     onClick = onExecuteNow,
                     enabled = item.isActive,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier.weight(1.2f),
                 ) {
                     Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -848,6 +887,11 @@ fun ScheduledDetailSheet(
                 OutlinedButton(
                     onClick = onEdit,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = "Editar", modifier = Modifier.size(18.dp))
@@ -855,6 +899,11 @@ fun ScheduledDetailSheet(
                 OutlinedButton(
                     onClick = onDelete,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
                     Icon(

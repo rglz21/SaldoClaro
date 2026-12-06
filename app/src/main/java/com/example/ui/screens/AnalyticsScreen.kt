@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePickerDialog
@@ -54,7 +56,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,6 +75,7 @@ import com.example.R
 import com.example.data.model.AnalyticsGranularity
 import com.example.data.model.AnalyticsPeriod
 import com.example.data.model.CategoryEntity
+import com.example.ui.components.BorderedIconButton
 import com.example.ui.components.CategoryDonutChart
 import com.example.ui.components.EmptyFinanceCard
 import com.example.ui.components.InteractiveCashflowBarChart
@@ -81,6 +83,8 @@ import com.example.ui.components.PillBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.categoryColorByName
 import com.example.ui.components.categoryIconByName
+import com.example.ui.components.financeFilterChipBorder
+import com.example.ui.components.financeFilterChipColors
 import com.example.ui.sheets.AnalyticsKpiKind
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
@@ -146,20 +150,27 @@ fun AnalyticsScreen(
         val cat = categoryPendingDelete!!
         AlertDialog(
             onDismissRequest = { categoryPendingDelete = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Eliminar categoría") },
             text = {
                 Text("Se eliminará la categoría \"${cat.name}\". Tus movimientos anteriores conservarán su historial.")
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onDeleteCategory(cat)
-                    categoryPendingDelete = null
-                }) {
+                OutlinedButton(
+                    onClick = {
+                        onDeleteCategory(cat)
+                        categoryPendingDelete = null
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                ) {
                     Text("Eliminar", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { categoryPendingDelete = null }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { categoryPendingDelete = null },
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                ) { Text("Cancelar") }
             },
         )
     }
@@ -172,10 +183,11 @@ fun AnalyticsScreen(
         DatePickerDialog(
             onDismissRequest = { showCustomRangeDialog = false },
             confirmButton = {
-                TextButton(
+                Button(
                     enabled = rangeState.selectedStartDateMillis != null,
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     onClick = {
-                        val startUtc = rangeState.selectedStartDateMillis ?: return@TextButton
+                        val startUtc = rangeState.selectedStartDateMillis ?: return@Button
                         val endUtc = rangeState.selectedEndDateMillis ?: startUtc
                         val startLocal = DateMath.startOfDay(startUtc + 43_200_000L)
                         val endLocal = DateMath.startOfDay(endUtc + 43_200_000L)
@@ -188,7 +200,10 @@ fun AnalyticsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCustomRangeDialog = false }) {
+                OutlinedButton(
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    onClick = { showCustomRangeDialog = false },
+                ) {
                     Text("Cancelar")
                 }
             },
@@ -222,6 +237,14 @@ fun AnalyticsScreen(
                     selected = tabMode == mode,
                     onClick = { onTabModeChange(mode) },
                     shape = SegmentedButtonDefaults.itemShape(idx, AnalyticsTabMode.entries.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = financeColors.raisedSurface,
+                        activeContentColor = MaterialTheme.colorScheme.onSurface,
+                        activeBorderColor = MaterialTheme.colorScheme.primary,
+                        inactiveContainerColor = MaterialTheme.colorScheme.surface,
+                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        inactiveBorderColor = financeColors.interactiveBorder,
+                    ),
                     icon = {
                         Icon(
                             imageVector = if (mode == AnalyticsTabMode.ANALYTICS) Icons.Rounded.Analytics
@@ -265,6 +288,11 @@ fun AnalyticsScreen(
                             OutlinedButton(
                                 onClick = onOpenBackup,
                                 shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = financeColors.elevatedSurface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.testTag("open_backup_button"),
                             ) {
@@ -293,6 +321,14 @@ fun AnalyticsScreen(
                                         }
                                     },
                                     shape = SegmentedButtonDefaults.itemShape(idx, AnalyticsPeriod.entries.size),
+                                    colors = SegmentedButtonDefaults.colors(
+                                        activeContainerColor = financeColors.raisedSurface,
+                                        activeContentColor = MaterialTheme.colorScheme.onSurface,
+                                        activeBorderColor = MaterialTheme.colorScheme.primary,
+                                        inactiveContainerColor = MaterialTheme.colorScheme.surface,
+                                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        inactiveBorderColor = financeColors.interactiveBorder,
+                                    ),
                                     modifier = Modifier.testTag("analytics_period_${period.name.lowercase()}"),
                                 ) {
                                     Text(
@@ -308,7 +344,7 @@ fun AnalyticsScreen(
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("analytics_period_navigator")
@@ -347,10 +383,14 @@ fun AnalyticsScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    TextButton(
+                                    OutlinedButton(
                                         onClick = { showCustomRangeDialog = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        modifier = Modifier.testTag("analytics_pick_range_button"),
+                                        modifier = Modifier
+                                            .height(34.dp)
+                                            .testTag("analytics_pick_range_button"),
                                     ) {
                                         Text("Elegir fechas", style = MaterialTheme.typography.labelMedium)
                                     }
@@ -359,20 +399,18 @@ fun AnalyticsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    IconButton(
+                                    BorderedIconButton(
+                                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                        contentDescription = "Periodo anterior",
                                         onClick = { onShiftPeriod(-1) },
+                                        buttonSize = 36.dp,
+                                        iconSize = 20.dp,
                                         modifier = Modifier.testTag("analytics_prev_period"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                            contentDescription = "Periodo anterior",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
+                                    )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -386,8 +424,9 @@ fun AnalyticsScreen(
                                         )
                                         if (!analytics.isCurrentPeriod) {
                                             Surface(
-                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                color = financeColors.raisedSurface,
                                                 shape = RoundedCornerShape(999.dp),
+                                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(999.dp))
                                                     .clickable(onClick = onResetToCurrentPeriod)
@@ -397,22 +436,20 @@ fun AnalyticsScreen(
                                                     text = "Actual",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                                 )
                                             }
                                         }
                                     }
-                                    IconButton(
+                                    BorderedIconButton(
+                                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = "Periodo siguiente",
                                         onClick = { onShiftPeriod(1) },
+                                        buttonSize = 36.dp,
+                                        iconSize = 20.dp,
                                         modifier = Modifier.testTag("analytics_next_period"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                            contentDescription = "Periodo siguiente",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -424,10 +461,13 @@ fun AnalyticsScreen(
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 analytics.availableGranularities.forEach { gran ->
+                                    val isSelected = analytics.granularity == gran
                                     FilterChip(
-                                        selected = analytics.granularity == gran,
+                                        selected = isSelected,
                                         onClick = { onSelectGranularity(gran) },
                                         label = { Text(gran.labelEs) },
+                                        colors = financeFilterChipColors(),
+                                        border = financeFilterChipBorder(isSelected),
                                         modifier = Modifier.testTag("analytics_gran_${gran.name.lowercase()}"),
                                     )
                                 }
@@ -523,10 +563,10 @@ fun AnalyticsScreen(
                                     else -> "Gastas más de lo que entra"
                                 },
                                 valueColor = when {
-                                    analytics.totalIncome <= 0.0 -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    analytics.savingsRate >= 0.20 -> financeColors.income
-                                    analytics.savingsRate >= 0.0 -> financeColors.warning
-                                    else -> financeColors.expense
+                                    analytics.totalIncome <= 0.0 -> financeColors.neutral
+                                    analytics.savingsRate > 0.004 -> financeColors.income
+                                    analytics.savingsRate < -0.004 -> financeColors.expense
+                                    else -> financeColors.neutral
                                 },
                                 onClick = { onKpiClick(AnalyticsKpiKind.SAVINGS_RATE) },
                                 modifier = Modifier.weight(1f),
@@ -535,7 +575,7 @@ fun AnalyticsScreen(
                                 title = "Gasto diario prom.",
                                 value = FinanceFormatters.currency(analytics.averageDailyExpense, state.hideBalances),
                                 subtitle = "En este periodo",
-                                valueColor = MaterialTheme.colorScheme.onSurface,
+                                valueColor = if (analytics.averageDailyExpense > 0.004) financeColors.expense else financeColors.neutral,
                                 onClick = { onKpiClick(AnalyticsKpiKind.DAILY_EXPENSE) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -548,7 +588,7 @@ fun AnalyticsScreen(
                                 title = "Proyección del mes",
                                 value = FinanceFormatters.currency(analytics.projectedMonthExpense, state.hideBalances),
                                 subtitle = "Al ritmo actual de gasto",
-                                valueColor = financeColors.warning,
+                                valueColor = if (analytics.projectedMonthExpense > 0.004) financeColors.expense else financeColors.neutral,
                                 onClick = { onKpiClick(AnalyticsKpiKind.MONTH_PROJECTION) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -556,7 +596,7 @@ fun AnalyticsScreen(
                                 title = "Compromiso fijo/mes",
                                 value = FinanceFormatters.currency(analytics.fixedMonthlyCommitment, state.hideBalances),
                                 subtitle = "Suscrip. + Fijos + MSI + Prést.",
-                                valueColor = financeColors.transfer,
+                                valueColor = financeColors.neutral,
                                 onClick = { onKpiClick(AnalyticsKpiKind.FIXED_COMMITMENT) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -661,7 +701,8 @@ fun AnalyticsScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -670,13 +711,13 @@ fun AnalyticsScreen(
                             Text(
                                 text = "Presupuesto mensual asignado",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = FinanceFormatters.currency(totalBudgeted, state.hideBalances),
                                 style = MaterialTheme.typography.displaySmall.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = financeColors.neutral,
                             )
                             if (totalBudgeted > 0.0) {
                                 Row(
@@ -691,23 +732,19 @@ fun AnalyticsScreen(
                                     Text(
                                         text = "$budgetSpentLabel${FinanceFormatters.currency(totalBudgetSpent, state.hideBalances)}",
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
                                         text = FinanceFormatters.percent(globalRatio),
                                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                                 LinearProgressIndicator(
                                     progress = { globalRatio.toFloat().coerceIn(0f, 1f) },
-                                    color = when {
-                                        globalRatio >= 1.0 -> financeColors.expense
-                                        globalRatio >= 0.80 -> financeColors.warning
-                                        else -> financeColors.income
-                                    },
-                                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = financeColors.elevatedSurface,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(7.dp)
@@ -717,7 +754,7 @@ fun AnalyticsScreen(
                                 Text(
                                     text = "Asigna límites mensuales a tus categorías de gasto para controlar tu consumo.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
 
@@ -728,6 +765,7 @@ fun AnalyticsScreen(
                                 Button(
                                     onClick = onOpenAddCategory,
                                     shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, financeColors.activeBorder),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -740,6 +778,11 @@ fun AnalyticsScreen(
                                 FilledTonalButton(
                                     onClick = { onOpenAddBudget(null) },
                                     shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = financeColors.elevatedSurface,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -813,10 +856,13 @@ fun AnalyticsScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CategoryTabFilter.entries.forEach { tab ->
+                                val isSelected = categoryTab == tab
                                 FilterChip(
-                                    selected = categoryTab == tab,
+                                    selected = isSelected,
                                     onClick = { categoryTab = tab },
                                     label = { Text(tab.labelEs) },
+                                    colors = financeFilterChipColors(),
+                                    border = financeFilterChipBorder(isSelected),
                                 )
                             }
                         }
@@ -828,7 +874,7 @@ fun AnalyticsScreen(
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.medium)
@@ -838,20 +884,21 @@ fun AnalyticsScreen(
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+                            modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(catColor.copy(alpha = 0.16f)),
+                                    .background(financeColors.elevatedSurface)
+                                    .border(1.dp, financeColors.subtleBorder, CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = categoryIconByName(category.name, category.iconKey),
                                     contentDescription = null,
-                                    tint = catColor,
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
@@ -872,49 +919,46 @@ fun AnalyticsScreen(
                                             "Sin presupuesto asignado"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (category.monthlyBudget > 0.0) MaterialTheme.colorScheme.primary
+                                        color = if (category.monthlyBudget > 0.0) financeColors.neutral
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 } else {
                                     Text(
                                         text = "Categoría de ingreso",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = financeColors.income,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                             if (!category.isIncome) {
-                                TextButton(
+                                OutlinedButton(
                                     onClick = { onOpenAddBudget(category) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp),
                                 ) {
                                     Text(
                                         text = if (category.monthlyBudget > 0.0) "Límite" else "+ Presup.",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
                                     )
                                 }
+                                Spacer(Modifier.width(4.dp))
                             }
-                            IconButton(
+                            BorderedIconButton(
+                                icon = Icons.Rounded.Edit,
+                                contentDescription = "Editar categoría",
                                 onClick = { onEditCategory(category) },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Edit,
-                                    contentDescription = "Editar categoría",
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(
+                                buttonSize = 32.dp,
+                                iconSize = 16.dp,
+                            )
+                            BorderedIconButton(
+                                icon = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Eliminar categoría",
                                 onClick = { categoryPendingDelete = category },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Eliminar categoría",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                                buttonSize = 32.dp,
+                                iconSize = 16.dp,
+                            )
                         }
                     }
                 }
@@ -932,13 +976,14 @@ private fun HealthKpiCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val financeColors = LocalFinanceColors.current
     Surface(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
@@ -990,15 +1035,15 @@ private fun BudgetProgressCard(
 ) {
     val financeColors = LocalFinanceColors.current
     val cat = progress.category
-    val barColor = when {
+    val ratioColor = when {
         progress.ratio >= 1.0 -> financeColors.expense
-        progress.ratio >= 0.80 -> financeColors.warning
+        progress.ratio >= 0.80 -> financeColors.neutral
         else -> financeColors.income
     }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
@@ -1022,32 +1067,35 @@ private fun BudgetProgressCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     PillBadge(
                         text = FinanceFormatters.percent(progress.ratio),
-                        containerColor = barColor.copy(alpha = 0.14f),
-                        contentColor = barColor,
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = ratioColor,
                     )
-                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            Icons.Rounded.Edit,
-                            contentDescription = "Editar presupuesto",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(onClick = onRemoveBudget, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = "Quitar presupuesto",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    BorderedIconButton(
+                        icon = Icons.Rounded.Edit,
+                        contentDescription = "Editar presupuesto",
+                        onClick = onEdit,
+                        buttonSize = 32.dp,
+                        iconSize = 16.dp,
+                    )
+                    BorderedIconButton(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Quitar presupuesto",
+                        onClick = onRemoveBudget,
+                        buttonSize = 32.dp,
+                        iconSize = 16.dp,
+                    )
                 }
             }
             LinearProgressIndicator(
                 progress = { progress.ratio.toFloat().coerceIn(0f, 1f) },
-                color = barColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = financeColors.elevatedSurface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(7.dp)

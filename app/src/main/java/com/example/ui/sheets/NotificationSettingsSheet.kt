@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -129,16 +131,17 @@ fun NotificationSettingsSheet(
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(
-                            if (prefs.enabled && hasPermission) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        ),
+                            if (prefs.enabled && hasPermission) financeColors.raisedSurface
+                            else financeColors.elevatedSurface
+                        )
+                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (prefs.enabled && hasPermission) Icons.Rounded.NotificationsActive
                         else Icons.Rounded.NotificationsOff,
                         contentDescription = null,
-                        tint = if (prefs.enabled && hasPermission) MaterialTheme.colorScheme.primary
+                        tint = if (prefs.enabled && hasPermission) MaterialTheme.colorScheme.onSurface
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -160,8 +163,9 @@ fun NotificationSettingsSheet(
             // Permission Banner if needed on Android 13+
             if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 Surface(
-                    color = financeColors.warningContainer,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -172,7 +176,7 @@ fun NotificationSettingsSheet(
                             text = "Permiso de notificaciones requerido",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = financeColors.warning,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = "Autoriza las notificaciones en tu dispositivo para avisarte cuando llegue el día de pago.",
@@ -184,6 +188,7 @@ fun NotificationSettingsSheet(
                                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             },
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.activeBorder),
                             modifier = Modifier.testTag("notif_request_permission_button"),
                         ) {
                             Text("Permitir notificaciones")
@@ -194,8 +199,9 @@ fun NotificationSettingsSheet(
 
             // Master switch
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = financeColors.elevatedSurface,
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, financeColors.interactiveBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -239,7 +245,7 @@ fun NotificationSettingsSheet(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -295,7 +301,7 @@ fun NotificationSettingsSheet(
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, financeColors.subtleBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -348,6 +354,11 @@ fun NotificationSettingsSheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Cerrar")
@@ -366,6 +377,11 @@ fun NotificationSettingsSheet(
                         }
                     },
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = financeColors.raisedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("notif_test_button"),

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -122,7 +124,7 @@ fun AnalyticsKpiDetailSheet(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -145,7 +147,7 @@ fun AnalyticsKpiDetailSheet(
                                 "Flujo neto ahorrado",
                                 FinanceFormatters.currency(analytics.netFlow, state.hideBalances, showSign = true),
                                 mono = true,
-                                valueColor = if (analytics.netFlow >= 0) financeColors.income else financeColors.expense,
+                                valueColor = financeColors.amountColor(analytics.netFlow),
                             )
                             DetailInfoRow(
                                 "Tasa de ahorro",
@@ -205,7 +207,7 @@ fun AnalyticsKpiDetailSheet(
                                 "Proyección de cierre mensual",
                                 FinanceFormatters.currency(analytics.projectedMonthExpense, state.hideBalances),
                                 mono = true,
-                                valueColor = financeColors.warning,
+                                valueColor = if (analytics.projectedMonthExpense > 0.004) financeColors.expense else financeColors.neutral,
                             )
                             if (state.monthIncome > 0.0) {
                                 val projectedNet = state.monthIncome - analytics.projectedMonthExpense
@@ -213,7 +215,7 @@ fun AnalyticsKpiDetailSheet(
                                     "Balance estimado vs ingresos",
                                     FinanceFormatters.currency(projectedNet, state.hideBalances, showSign = true),
                                     mono = true,
-                                    valueColor = if (projectedNet >= 0) financeColors.income else financeColors.expense,
+                                    valueColor = financeColors.amountColor(projectedNet),
                                 )
                             }
                         }
@@ -314,6 +316,11 @@ fun AnalyticsKpiDetailSheet(
             OutlinedButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = financeColors.elevatedSurface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Cerrar")
@@ -431,13 +438,14 @@ fun AnalyticsCategoryDetailSheet(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(catColor.copy(alpha = 0.16f)),
+                        .background(financeColors.elevatedSurface)
+                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = categoryIconByName(categoryName, catEntity?.iconKey),
                         contentDescription = null,
-                        tint = catColor,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -457,8 +465,9 @@ fun AnalyticsCategoryDetailSheet(
             }
 
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = financeColors.elevatedSurface,
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -486,11 +495,8 @@ fun AnalyticsCategoryDetailSheet(
                         )
                         LinearProgressIndicator(
                             progress = { budgetRatio.toFloat().coerceIn(0f, 1f) },
-                            color = when {
-                                budgetRatio >= 1.0 -> financeColors.expense
-                                budgetRatio >= 0.80 -> financeColors.warning
-                                else -> financeColors.income
-                            },
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -531,7 +537,7 @@ fun AnalyticsCategoryDetailSheet(
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, financeColors.subtleBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("category_detail_account_chart"),
@@ -564,7 +570,7 @@ fun AnalyticsCategoryDetailSheet(
                                         text = "${FinanceFormatters.currency(amount, state.hideBalances)} (${FinanceFormatters.percent(ratio)})",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = financeColors.expense,
                                     )
                                 }
                                 Box(
@@ -572,14 +578,14 @@ fun AnalyticsCategoryDetailSheet(
                                         .fillMaxWidth()
                                         .height(7.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        .background(financeColors.elevatedSurface),
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth(ratio.toFloat().coerceIn(0.03f, 1f))
                                             .height(7.dp)
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(catColor),
+                                            .background(MaterialTheme.colorScheme.onSurface),
                                     )
                                 }
                             }
@@ -592,6 +598,7 @@ fun AnalyticsCategoryDetailSheet(
                 Button(
                     onClick = { onEditCategoryBudget(catEntity) },
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -619,9 +626,9 @@ fun AnalyticsCategoryDetailSheet(
                     periodTxs.take(40).forEach { tx ->
                         val accName = accountMap[tx.accountId]?.name ?: "Cuenta"
                         Surface(
-                            color = MaterialTheme.colorScheme.surface,
+                            color = financeColors.elevatedSurface,
                             shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.medium)
@@ -701,10 +708,11 @@ private fun CategoryInteractiveBarChartCard(
         if (raw <= 0.0) 100.0 else raw * 1.18
     }
 
+    val financeColors = LocalFinanceColors.current
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.subtleBorder),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -726,8 +734,9 @@ private fun CategoryInteractiveBarChartCard(
 
             buckets.getOrNull(selectedIndex)?.let { sel ->
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    color = financeColors.elevatedSurface,
                     shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -748,7 +757,7 @@ private fun CategoryInteractiveBarChartCard(
                             text = FinanceFormatters.currency(sel.amount, hideBalances),
                             style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMono),
                             fontWeight = FontWeight.Bold,
-                            color = highlightColor,
+                            color = if (sel.amount > 0.004) financeColors.expense else financeColors.neutral,
                         )
                     }
                 }

@@ -3,17 +3,24 @@ package com.example
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Analytics
@@ -34,20 +41,23 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,6 +109,8 @@ import com.example.ui.sheets.MovementSheetMode
 import com.example.ui.sheets.NotificationSettingsSheet
 import com.example.ui.sheets.ScheduledDetailSheet
 import com.example.ui.sheets.TransactionDetailSheet
+import com.example.ui.components.BorderedIconButton
+import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.SaldoClaroTheme
 import com.example.ui.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
@@ -156,10 +168,13 @@ private data class BudgetSheetRequest(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         val openCalendar = intent?.getBooleanExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, false) == true
         setContent {
-            SaldoClaroTheme {
+            SaldoClaroTheme(darkTheme = true) {
                 SaldoClaroApp(openCalendarOnStart = openCalendar)
             }
         }
@@ -239,10 +254,13 @@ fun SaldoClaroApp(
         }
     }
 
+    val financeColors = LocalFinanceColors.current
+
     if (pendingDeleteTxFromDetail != null) {
         val tx = pendingDeleteTxFromDetail!!
         AlertDialog(
             onDismissRequest = { pendingDeleteTxFromDetail = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Eliminar movimiento") },
             text = {
                 val msg = when {
@@ -256,14 +274,20 @@ fun SaldoClaroApp(
                 Text(msg)
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteTransaction(tx.id)
-                    pendingDeleteTxFromDetail = null
-                    detailTransaction = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(
+                    onClick = {
+                        viewModel.deleteTransaction(tx.id)
+                        pendingDeleteTxFromDetail = null
+                        detailTransaction = null
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                ) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteTxFromDetail = null }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { pendingDeleteTxFromDetail = null },
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                ) { Text("Cancelar") }
             },
         )
     }
@@ -272,17 +296,24 @@ fun SaldoClaroApp(
         val item = pendingDeleteScheduledFromDetail!!
         AlertDialog(
             onDismissRequest = { pendingDeleteScheduledFromDetail = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Eliminar ${item.name}") },
             text = { Text("Se eliminará este registro programado. Los movimientos ya registrados se conservarán.") },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteScheduledPayment(item)
-                    pendingDeleteScheduledFromDetail = null
-                    detailScheduledId = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(
+                    onClick = {
+                        viewModel.deleteScheduledPayment(item)
+                        pendingDeleteScheduledFromDetail = null
+                        detailScheduledId = null
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                ) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteScheduledFromDetail = null }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { pendingDeleteScheduledFromDetail = null },
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                ) { Text("Cancelar") }
             },
         )
     }
@@ -290,37 +321,50 @@ fun SaldoClaroApp(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 680.dp
 
+        val fabShape = RoundedCornerShape(18.dp)
         val fabContent: @Composable () -> Unit = {
             when (currentRoute) {
                 ROUTE_ACCOUNTS -> ExtendedFloatingActionButton(
                     onClick = { accountSheet = AccountSheetRequest() },
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Cuenta") },
+                    text = { Text("Cuenta", fontWeight = FontWeight.Bold) },
+                    shape = fabShape,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("fab_add_account"),
+                    modifier = Modifier
+                        .border(1.5.dp, financeColors.activeBorder, fabShape)
+                        .testTag("fab_add_account"),
                 )
                 ROUTE_SCHEDULED -> ExtendedFloatingActionButton(
                     onClick = { scheduledSheet = ScheduledSheetRequest() },
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Programar") },
+                    text = { Text("Programar", fontWeight = FontWeight.Bold) },
+                    shape = fabShape,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("fab_add_scheduled"),
+                    modifier = Modifier
+                        .border(1.5.dp, financeColors.activeBorder, fabShape)
+                        .testTag("fab_add_scheduled"),
                 )
                 ROUTE_ANALYTICS -> ExtendedFloatingActionButton(
                     onClick = { categorySheet = CategorySheetRequest() },
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Categoría") },
+                    text = { Text("Categoría", fontWeight = FontWeight.Bold) },
+                    shape = fabShape,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("fab_add_category"),
+                    modifier = Modifier
+                        .border(1.5.dp, financeColors.activeBorder, fabShape)
+                        .testTag("fab_add_category"),
                 )
                 else -> FloatingActionButton(
                     onClick = { movementSheet = MovementSheetRequest(MovementSheetMode.EXPENSE) },
+                    shape = fabShape,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("fab_add_movement"),
+                    modifier = Modifier
+                        .border(1.5.dp, financeColors.activeBorder, fabShape)
+                        .testTag("fab_add_movement"),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -344,7 +388,7 @@ fun SaldoClaroApp(
             if (isWideScreen) {
                 NavigationRail(
                     modifier = Modifier.fillMaxHeight(),
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     TopDestinations.forEach { dest ->
                         val selected = currentRoute == dest.route
@@ -359,10 +403,18 @@ fun SaldoClaroApp(
                                 )
                             },
                             label = { Text(label) },
+                            colors = NavigationRailItemDefaults.colors(
+                                indicatorColor = financeColors.raisedSurface,
+                                selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                             modifier = Modifier.testTag("nav_rail_${dest.route}"),
                         )
                     }
                 }
+                VerticalDivider(color = financeColors.subtleBorder)
             }
 
             Scaffold(
@@ -370,102 +422,108 @@ fun SaldoClaroApp(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 topBar = {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                text = currentTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        actions = {
-                            IconButton(
-                                onClick = { showBackupSheet = true },
-                                modifier = Modifier.testTag("topbar_backup_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ImportExport,
+                    Column {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    text = currentTitle,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            actions = {
+                                BorderedIconButton(
+                                    icon = Icons.Rounded.ImportExport,
                                     contentDescription = stringResource(R.string.cd_backup_data),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    onClick = { showBackupSheet = true },
+                                    buttonSize = 36.dp,
+                                    iconSize = 18.dp,
+                                    modifier = Modifier.testTag("topbar_backup_button"),
                                 )
-                            }
-                            IconButton(
-                                onClick = { showNotificationSettings = true },
-                                modifier = Modifier.testTag("topbar_notifications_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.NotificationsActive,
+                                BorderedIconButton(
+                                    icon = Icons.Rounded.NotificationsActive,
                                     contentDescription = "Recordatorios de pago",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    onClick = { showNotificationSettings = true },
+                                    buttonSize = 36.dp,
+                                    iconSize = 18.dp,
+                                    modifier = Modifier.testTag("topbar_notifications_button"),
                                 )
-                            }
-                            if (currentRoute != ROUTE_ANALYTICS || analyticsTabMode != AnalyticsTabMode.CATEGORIES) {
-                                IconButton(
-                                    onClick = {
-                                        analyticsTabMode = AnalyticsTabMode.CATEGORIES
-                                        navigateToTab(ROUTE_ANALYTICS)
-                                    },
-                                    modifier = Modifier.testTag("topbar_categories_shortcut"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Category,
+                                if (currentRoute != ROUTE_ANALYTICS || analyticsTabMode != AnalyticsTabMode.CATEGORIES) {
+                                    BorderedIconButton(
+                                        icon = Icons.Rounded.Category,
                                         contentDescription = "Categorías y presupuestos",
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        onClick = {
+                                            analyticsTabMode = AnalyticsTabMode.CATEGORIES
+                                            navigateToTab(ROUTE_ANALYTICS)
+                                        },
+                                        buttonSize = 36.dp,
+                                        iconSize = 18.dp,
+                                        modifier = Modifier.testTag("topbar_categories_shortcut"),
                                     )
                                 }
-                            }
-                            if (currentRoute != ROUTE_TRANSACTIONS) {
-                                IconButton(
-                                    onClick = {
-                                        transactionsViewMode = TransactionsViewMode.CALENDAR
-                                        navigateToTab(ROUTE_TRANSACTIONS)
-                                    },
-                                    modifier = Modifier.testTag("topbar_calendar_shortcut"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CalendarMonth,
+                                if (currentRoute != ROUTE_TRANSACTIONS) {
+                                    BorderedIconButton(
+                                        icon = Icons.Rounded.CalendarMonth,
                                         contentDescription = "Abrir calendario de flujo diario",
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        onClick = {
+                                            transactionsViewMode = TransactionsViewMode.CALENDAR
+                                            navigateToTab(ROUTE_TRANSACTIONS)
+                                        },
+                                        buttonSize = 36.dp,
+                                        iconSize = 18.dp,
+                                        modifier = Modifier.testTag("topbar_calendar_shortcut"),
                                     )
                                 }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                        ),
-                    )
+                                Spacer(Modifier.width(4.dp))
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.background,
+                            ),
+                        )
+                        HorizontalDivider(color = financeColors.subtleBorder)
+                    }
                 },
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 floatingActionButton = fabContent,
                 bottomBar = {
                     if (!isWideScreen) {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 2.dp,
-                        ) {
-                            TopDestinations.forEach { dest ->
-                                val selected = currentRoute == dest.route
-                                val label = stringResource(dest.labelRes)
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateToTab(dest.route) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = label,
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("nav_bar_${dest.route}"),
-                                )
+                        Column {
+                            HorizontalDivider(color = financeColors.interactiveBorder)
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                tonalElevation = 0.dp,
+                            ) {
+                                TopDestinations.forEach { dest ->
+                                    val selected = currentRoute == dest.route
+                                    val label = stringResource(dest.labelRes)
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateToTab(dest.route) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = label,
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            indicatorColor = financeColors.raisedSurface,
+                                            selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        ),
+                                        modifier = Modifier.testTag("nav_bar_${dest.route}"),
+                                    )
+                                }
                             }
                         }
                     }

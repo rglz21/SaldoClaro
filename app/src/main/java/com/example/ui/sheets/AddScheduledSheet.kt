@@ -1,5 +1,6 @@
 package com.example.ui.sheets
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,16 +22,15 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -56,6 +56,7 @@ import com.example.ui.components.AccountPickerField
 import com.example.ui.components.FinanceComboBox
 import com.example.ui.components.GestureSafeModalBottomSheet
 import com.example.ui.components.categoryIconByName
+import com.example.ui.theme.LocalFinanceColors
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 
@@ -73,6 +74,7 @@ fun AddScheduledSheet(
     onSave: (ScheduledPaymentEntity) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val financeColors = LocalFinanceColors.current
     var kind by remember { mutableStateOf(editingPayment?.recurringKind ?: initialKind) }
 
     val eligibleAccounts = remember(accounts, kind) {
@@ -144,13 +146,29 @@ fun AddScheduledSheet(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { nextDueDateMillis = it + 43_200_000L }
-                    showDatePicker = false
-                }) { Text("Elegir") }
+                OutlinedButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { nextDueDateMillis = it + 43_200_000L }
+                        showDatePicker = false
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.raisedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) { Text("Elegir") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { showDatePicker = false },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) { Text("Cancelar") }
             },
         ) {
             DatePicker(state = pickerState)
@@ -210,8 +228,9 @@ fun AddScheduledSheet(
 
             if (eligibleAccounts.isEmpty()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = financeColors.elevatedSurface,
                     shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, financeColors.subtleBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -232,6 +251,7 @@ fun AddScheduledSheet(
                                 onCreateAccountFirst(AccountType.DEBIT)
                             },
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.activeBorder),
                         ) {
                             Text("Agregar cuenta o tarjeta")
                         }
@@ -343,8 +363,9 @@ fun AddScheduledSheet(
 
             if (kind.isOneTime) {
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    color = financeColors.elevatedSurface,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.subtleBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -355,12 +376,12 @@ fun AddScheduledSheet(
                         androidx.compose.material3.Icon(
                             imageVector = Icons.Rounded.NotificationsActive,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = "Pago de una sola vez: aparecerá en tu calendario y te notificaremos ese día para que no se te olvide.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -376,31 +397,45 @@ fun AddScheduledSheet(
                 )
             }
 
-            Row(
+            Surface(
+                color = financeColors.elevatedSurface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when {
-                            kind.isOneTime -> "Día en que debes pagar"
-                            kind.isIncome -> "Próxima fecha de ingreso"
-                            else -> "Próxima fecha de cobro"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = FinanceFormatters.fullDate(nextDueDateMillis),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-                Button(
-                    onClick = { showDatePicker = true },
-                    shape = RoundedCornerShape(12.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Cambiar fecha")
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when {
+                                kind.isOneTime -> "Día en que debes pagar"
+                                kind.isIncome -> "Próxima fecha de ingreso"
+                                else -> "Próxima fecha de cobro"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = FinanceFormatters.fullDate(nextDueDateMillis),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.activeBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = financeColors.raisedSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
+                        Text("Cambiar fecha")
+                    }
                 }
             }
 
@@ -429,6 +464,11 @@ fun AddScheduledSheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Cancelar")
@@ -475,6 +515,7 @@ fun AddScheduledSheet(
                         )
                     },
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier
                         .weight(1.3f)
                         .testTag("save_scheduled_button"),

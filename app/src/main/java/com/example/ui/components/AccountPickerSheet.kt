@@ -291,7 +291,7 @@ fun AccountPickerModalSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding(),
         ) {
-            // Top bar with optional search toggle and circular close button (matching Neko reference)
+            // Top bar with optional search toggle and circular close button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -300,85 +300,77 @@ fun AccountPickerModalSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (accounts.size > 6) {
-                    IconButton(
+                    BorderedIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = "Buscar cuenta",
                         onClick = {
                             searchOpen = !searchOpen
                             if (!searchOpen) searchQuery = ""
                         },
+                        containerColor = if (searchOpen) financeColors.raisedSurface else financeColors.elevatedSurface,
+                        borderColor = if (searchOpen) MaterialTheme.colorScheme.primary else financeColors.interactiveBorder,
+                        buttonSize = 36.dp,
+                        iconSize = 18.dp,
                         modifier = Modifier.testTag("account_picker_search_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Buscar cuenta",
-                            tint = if (searchOpen) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    )
                 }
-                Spacer(Modifier.width(4.dp))
-                Surface(
+                Spacer(Modifier.width(6.dp))
+                BorderedIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Cerrar selector",
                     onClick = onDismiss,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("account_picker_close"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Cerrar selector",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                    containerColor = financeColors.elevatedSurface,
+                    borderColor = financeColors.interactiveBorder,
+                    buttonSize = 36.dp,
+                    iconSize = 18.dp,
+                    modifier = Modifier.testTag("account_picker_close"),
+                )
             }
 
-            // Tabs row ("Cuentas" | "Tarjetas de crédito" | "Préstamos") with clean underline indicator
+            Spacer(Modifier.height(6.dp))
+
+            // Tabs row ("Cuentas" | "Tarjetas de crédito" | "Préstamos") with bordered pill tabs
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 availableTabs.forEach { tab ->
                     val isSelected = activeTab == tab
-                    Column(
+                    Surface(
+                        onClick = {
+                            activeTab = tab
+                            searchQuery = ""
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) financeColors.raisedSurface else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else financeColors.interactiveBorder,
+                        ),
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                            .clickable {
-                                activeTab = tab
-                                searchQuery = ""
-                            }
-                            .padding(top = 6.dp)
                             .testTag("account_picker_tab_${tab.name.lowercase()}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = tab.labelEs,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                        )
                         Box(
-                            modifier = Modifier
-                                .width(if (isSelected) 54.dp else 0.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surface
-                                ),
-                        )
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = tab.labelEs,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = financeColors.subtleBorder)
 
             // Expandable quick search bar
             if (searchOpen) {
@@ -410,64 +402,68 @@ fun AccountPickerModalSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 180.dp, max = 420.dp),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (allowNone) {
                     item(key = "none_option") {
                         val isNoneSelected = selectedAccountId == null
-                        Row(
+                        Surface(
+                            onClick = { onSelect(null) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isNoneSelected) financeColors.raisedSurface else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (isNoneSelected) 1.5.dp else 1.dp,
+                                color = if (isNoneSelected) MaterialTheme.colorScheme.primary else financeColors.interactiveBorder,
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelect(null) }
-                                .background(
-                                    if (isNoneSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                                    else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-                                )
-                                .padding(horizontal = 20.dp, vertical = 12.dp)
                                 .testTag("account_picker_item_none"),
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center,
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Block,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = noneLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = noneSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (isNoneSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Seleccionado",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(financeColors.elevatedSurface),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Block,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = noneLabel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = noneSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (isNoneSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Seleccionado",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
                             }
                         }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                        )
                     }
                 }
 
@@ -506,34 +502,20 @@ fun AccountPickerModalSheet(
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(
-                                    start = 20.dp,
-                                    end = 20.dp,
-                                    top = 12.dp,
-                                    bottom = 6.dp,
+                                    start = 4.dp,
+                                    end = 4.dp,
+                                    top = 8.dp,
+                                    bottom = 2.dp,
                                 ),
                             )
                         }
                         itemsIndexed(
                             items = section.accounts,
                             key = { _, acc -> "acc_${acc.id}" },
-                        ) { index, account ->
+                        ) { _, account ->
                             val isSelected = account.id == selectedAccountId
-                            val iconTint = when (account.accountType) {
-                                AccountType.CREDIT -> financeColors.transfer
-                                AccountType.BANK_LOAN -> financeColors.expense
-                                AccountType.LENT_LOAN -> financeColors.income
-                                AccountType.SAVINGS -> financeColors.income
-                                AccountType.CASH -> financeColors.warning
-                                AccountType.DEBIT -> MaterialTheme.colorScheme.primary
-                            }
-                            val iconContainer = when (account.accountType) {
-                                AccountType.CREDIT -> financeColors.transferContainer
-                                AccountType.BANK_LOAN -> financeColors.expenseContainer
-                                AccountType.LENT_LOAN -> financeColors.incomeContainer
-                                AccountType.SAVINGS -> financeColors.incomeContainer
-                                AccountType.CASH -> financeColors.warningContainer
-                                AccountType.DEBIT -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                            }
+                            val iconTint = MaterialTheme.colorScheme.onSurface
+                            val iconContainer = financeColors.elevatedSurface
                             val balanceLine = when (account.accountType) {
                                 AccountType.CREDIT -> {
                                     val debt = FinanceFormatters.currency(account.balance, hideBalances)
@@ -548,69 +530,76 @@ fun AccountPickerModalSheet(
                                 else -> FinanceFormatters.currency(account.balance, hideBalances)
                             }
 
-                            Row(
+                            Surface(
+                                onClick = { onSelect(account) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) financeColors.raisedSurface else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else financeColors.interactiveBorder,
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSelect(account) }
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                                        else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-                                    )
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
                                     .testTag("account_picker_item_${account.id}"),
-                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(iconContainer),
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(
-                                        imageVector = accountTypeIcon(account.accountType),
-                                        contentDescription = null,
-                                        tint = iconTint,
-                                        modifier = Modifier.size(21.dp),
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(iconContainer),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = accountTypeIcon(account.accountType),
+                                            contentDescription = null,
+                                            tint = iconTint,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = account.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val balanceColor = when (account.accountType) {
+                                            AccountType.CREDIT, AccountType.BANK_LOAN ->
+                                                if (account.balance > 0.004) financeColors.expense else financeColors.neutral
+                                            AccountType.LENT_LOAN ->
+                                                if (account.balance > 0.004) financeColors.income else financeColors.neutral
+                                            else -> financeColors.amountColor(account.balance)
+                                        }
+                                        Text(
+                                            text = balanceLine,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
+                                            color = balanceColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = "Cuenta seleccionada",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.width(14.dp))
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        text = account.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = balanceLine,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
-                                        color = if (account.balance < 0.0) financeColors.expense
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (isSelected) {
-                                    Spacer(Modifier.width(8.dp))
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = "Cuenta seleccionada",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                            if (index < section.accounts.lastIndex) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                                    modifier = Modifier.padding(horizontal = 20.dp),
-                                )
                             }
                         }
                     }

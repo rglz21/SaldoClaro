@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,13 +155,14 @@ fun BackupDataSheet(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(financeColors.elevatedSurface)
+                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ImportExport,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -180,8 +182,9 @@ fun BackupDataSheet(
 
             // Current data summary card
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                color = financeColors.elevatedSurface,
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -240,8 +243,9 @@ fun BackupDataSheet(
             // Busy indicator
             if (isBusy) {
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                    color = financeColors.elevatedSurface,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -264,19 +268,10 @@ fun BackupDataSheet(
 
             // Status feedback banner
             feedbackMessage?.let { msg ->
-                val containerColor = if (feedbackIsError) {
-                    MaterialTheme.colorScheme.errorContainer
-                } else {
-                    financeColors.incomeContainer
-                }
-                val contentColor = if (feedbackIsError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    financeColors.income
-                }
                 Surface(
-                    color = containerColor,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -287,7 +282,7 @@ fun BackupDataSheet(
                         Icon(
                             imageVector = if (feedbackIsError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = contentColor,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
@@ -302,9 +297,9 @@ fun BackupDataSheet(
             // Two-step restore preview & confirmation card
             pendingRestore?.let { preview ->
                 Surface(
-                    color = financeColors.warningContainer,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, financeColors.warning.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("backup_restore_preview_card"),
@@ -320,7 +315,7 @@ fun BackupDataSheet(
                             Icon(
                                 imageVector = Icons.Rounded.WarningAmber,
                                 contentDescription = null,
-                                tint = financeColors.warning,
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = "Confirmar restauración de respaldo",
@@ -357,6 +352,11 @@ fun BackupDataSheet(
                                 onClick = { pendingRestore = null },
                                 enabled = !isBusy,
                                 shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = financeColors.elevatedSurface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("backup_cancel_restore_button"),
@@ -387,6 +387,7 @@ fun BackupDataSheet(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError,
                                 ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -403,7 +404,7 @@ fun BackupDataSheet(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -426,6 +427,7 @@ fun BackupDataSheet(
                         },
                         enabled = !isBusy,
                         shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, financeColors.activeBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("backup_export_json_button"),
@@ -444,6 +446,11 @@ fun BackupDataSheet(
                         },
                         enabled = !isBusy,
                         shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = financeColors.elevatedSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("backup_export_csv_button"),
@@ -463,7 +470,7 @@ fun BackupDataSheet(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -476,7 +483,7 @@ fun BackupDataSheet(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Selecciona un archivo .json generado por SaldoClaro. Primero verás un resumen de lo que contiene antes de confirmar.",
+                        text = "Selecciona un archivo .json generado por FinanR. Primero verás un resumen de lo que contiene antes de confirmar.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -488,6 +495,11 @@ fun BackupDataSheet(
                         },
                         enabled = !isBusy,
                         shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = financeColors.elevatedSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("backup_import_json_button"),
@@ -508,6 +520,11 @@ fun BackupDataSheet(
             OutlinedButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = financeColors.elevatedSurface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("backup_close_button"),
@@ -529,7 +546,7 @@ private fun BackupMetricTile(
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(1.dp, LocalFinanceColors.current.subtleBorder),
         modifier = modifier,
     ) {
         Column(

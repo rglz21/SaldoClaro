@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "SaldoClaro"
+rootProject.name = "FinanR"
 
 include(":app")

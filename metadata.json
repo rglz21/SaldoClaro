@@ -1,5 +1,5 @@
 {
-  "name": "SaldoClaro",
+  "name": "FinanR",
   "description": "Control integral de finanzas personales: cuentas, tarjetas de crédito con meses sin intereses, préstamos, suscripciones, pagos frecuentes, transferencias y análisis gráfico.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

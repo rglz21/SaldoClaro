@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,13 +38,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,10 +61,13 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.InstallmentPlanEntity
 import com.example.ui.components.AccountPickerField
+import com.example.ui.components.BorderedIconButton
 import com.example.ui.components.EmptyFinanceCard
 import com.example.ui.components.PillBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.accountTypeIcon
+import com.example.ui.components.financeFilterChipBorder
+import com.example.ui.components.financeFilterChipColors
 import com.example.ui.sheets.MovementSheetMode
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
@@ -106,24 +108,33 @@ fun AccountsScreen(
     val bankLoans = state.accounts.filter { it.accountType == AccountType.BANK_LOAN }
     val lentLoans = state.accounts.filter { it.accountType == AccountType.LENT_LOAN }
 
+    val financeColors = LocalFinanceColors.current
+
     if (accountPendingDelete != null) {
         val acc = accountPendingDelete!!
         AlertDialog(
             onDismissRequest = { accountPendingDelete = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Eliminar ${acc.name}") },
             text = {
                 Text("Se eliminará esta cuenta junto con sus pagos programados y movimientos asociados. ¿Deseas continuar?")
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onDeleteAccount(acc)
-                    accountPendingDelete = null
-                }) {
+                OutlinedButton(
+                    onClick = {
+                        onDeleteAccount(acc)
+                        accountPendingDelete = null
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                ) {
                     Text("Eliminar", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { accountPendingDelete = null }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { accountPendingDelete = null },
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                ) { Text("Cancelar") }
             },
         )
     }
@@ -134,6 +145,7 @@ fun AccountsScreen(
         var chosenPayerId by remember(payers) { mutableStateOf(payers.firstOrNull()?.id) }
         AlertDialog(
             onDismissRequest = { installmentPendingPay = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Pagar mensualidad MSI") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -164,8 +176,9 @@ fun AccountsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     enabled = chosenPayerId != null,
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     onClick = {
                         chosenPayerId?.let { onPayInstallmentMonth(plan.id, it) }
                         installmentPendingPay = null
@@ -173,7 +186,10 @@ fun AccountsScreen(
                 ) { Text("Confirmar pago") }
             },
             dismissButton = {
-                TextButton(onClick = { installmentPendingPay = null }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { installmentPendingPay = null },
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                ) { Text("Cancelar") }
             },
         )
     }
@@ -182,6 +198,7 @@ fun AccountsScreen(
         val plan = installmentPendingDelete!!
         AlertDialog(
             onDismissRequest = { installmentPendingDelete = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Eliminar compra MSI") },
             text = {
                 Text(
@@ -189,15 +206,21 @@ fun AccountsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onDeleteInstallmentPlan(plan)
-                    installmentPendingDelete = null
-                }) {
+                OutlinedButton(
+                    onClick = {
+                        onDeleteInstallmentPlan(plan)
+                        installmentPendingDelete = null
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                ) {
                     Text("Eliminar", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { installmentPendingDelete = null }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { installmentPendingDelete = null },
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                ) { Text("Cancelar") }
             },
         )
     }
@@ -210,10 +233,13 @@ fun AccountsScreen(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(AccountsFilter.entries) { item ->
+                    val isSelected = filter == item
                     FilterChip(
-                        selected = filter == item,
+                        selected = isSelected,
                         onClick = { filter = item },
                         label = { Text(item.labelEs) },
+                        colors = financeFilterChipColors(),
+                        border = financeFilterChipBorder(isSelected),
                         modifier = Modifier.testTag("accounts_filter_${item.name.lowercase()}"),
                     )
                 }
@@ -367,7 +393,11 @@ fun AccountsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            TextButton(onClick = { onAddAccount(AccountType.BANK_LOAN) }) {
+                            OutlinedButton(
+                                onClick = { onAddAccount(AccountType.BANK_LOAN) },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                            ) {
                                 Text("Agregar")
                             }
                         }
@@ -420,7 +450,11 @@ fun AccountsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            TextButton(onClick = { onAddAccount(AccountType.LENT_LOAN) }) {
+                            OutlinedButton(
+                                onClick = { onAddAccount(AccountType.LENT_LOAN) },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                            ) {
                                 Text("Registrar")
                             }
                         }
@@ -468,7 +502,7 @@ private fun LiquidAccountCard(
             .clickable(onClick = onCardClick),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -476,13 +510,14 @@ private fun LiquidAccountCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(financeColors.elevatedSurface)
+                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = accountTypeIcon(account.accountType),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -504,12 +539,20 @@ private fun LiquidAccountCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = onEditClick) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Editar cuenta")
-                }
-                IconButton(onClick = onDeleteClick) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar cuenta")
-                }
+                BorderedIconButton(
+                    icon = Icons.Rounded.Edit,
+                    contentDescription = "Editar cuenta",
+                    onClick = onEditClick,
+                    buttonSize = 36.dp,
+                    iconSize = 18.dp,
+                )
+                BorderedIconButton(
+                    icon = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Eliminar cuenta",
+                    onClick = onDeleteClick,
+                    buttonSize = 36.dp,
+                    iconSize = 18.dp,
+                )
             }
 
             Row(
@@ -527,12 +570,17 @@ private fun LiquidAccountCard(
                         text = FinanceFormatters.currency(account.balance, hideBalances),
                         style = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMono),
                         fontWeight = FontWeight.Bold,
-                        color = if (account.balance >= 0) financeColors.income else financeColors.expense,
+                        color = financeColors.amountColor(account.balance),
                     )
                 }
                 OutlinedButton(
                     onClick = onTransferClick,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -588,8 +636,8 @@ private fun CreditCardDetailCard(
     val card = summary.card
     val utilizationColor = when {
         summary.utilizationRatio >= 0.70 -> financeColors.expense
-        summary.utilizationRatio >= 0.35 -> financeColors.warning
-        else -> financeColors.goldAccent
+        summary.utilizationRatio >= 0.35 -> financeColors.neutral
+        else -> financeColors.income
     }
 
     Card(
@@ -599,7 +647,7 @@ private fun CreditCardDetailCard(
             .clickable(onClick = onCardClick),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
     ) {
         Column {
             // Stylized Fintech Credit Card Top Header
@@ -639,12 +687,22 @@ private fun CreditCardDetailCard(
                             )
                         }
                         Row {
-                            IconButton(onClick = onEdit) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Editar tarjeta", tint = Color.White)
-                            }
-                            IconButton(onClick = onDelete) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar tarjeta", tint = Color.White)
-                            }
+                            BorderedIconButton(
+                                icon = Icons.Rounded.Edit,
+                                contentDescription = "Editar tarjeta",
+                                onClick = onEdit,
+                                containerColor = financeColors.raisedSurface,
+                                buttonSize = 36.dp,
+                                iconSize = 18.dp,
+                            )
+                            BorderedIconButton(
+                                icon = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Eliminar tarjeta",
+                                onClick = onDelete,
+                                containerColor = financeColors.raisedSurface,
+                                buttonSize = 36.dp,
+                                iconSize = 18.dp,
+                            )
                         }
                     }
 
@@ -662,7 +720,7 @@ private fun CreditCardDetailCard(
                                 text = FinanceFormatters.currency(card.balance, hideBalances),
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = if (card.balance > 0.004) financeColors.expense else financeColors.neutral,
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -675,7 +733,7 @@ private fun CreditCardDetailCard(
                                 text = FinanceFormatters.currency(summary.availableCredit, hideBalances),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.SemiBold,
-                                color = financeColors.goldAccent,
+                                color = if (summary.availableCredit > 0.004) financeColors.income else financeColors.neutral,
                             )
                         }
                     }
@@ -722,8 +780,9 @@ private fun CreditCardDetailCard(
                 ) {
                     Surface(
                         modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        color = financeColors.elevatedSurface,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.subtleBorder),
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
@@ -745,9 +804,9 @@ private fun CreditCardDetailCard(
                     }
                     Surface(
                         modifier = Modifier.weight(1f),
-                        color = if (summary.nextPaymentDue.daysRemaining <= 5) financeColors.warningContainer
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        color = financeColors.elevatedSurface,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.subtleBorder),
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
@@ -764,8 +823,7 @@ private fun CreditCardDetailCard(
                                 text = "En ${summary.nextPaymentDue.daysRemaining} días",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (summary.nextPaymentDue.daysRemaining <= 5) financeColors.warning
-                                else MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -799,6 +857,7 @@ private fun CreditCardDetailCard(
                     Button(
                         onClick = onPayCard,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.activeBorder),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -808,6 +867,11 @@ private fun CreditCardDetailCard(
                     OutlinedButton(
                         onClick = onAddMsi,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = financeColors.elevatedSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -818,7 +882,7 @@ private fun CreditCardDetailCard(
 
                 // Active MSI Installments List
                 if (summary.activeInstallments.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(color = financeColors.subtleBorder)
                     Text(
                         text = "Compras a Meses Sin Intereses (${summary.activeInstallments.size})",
                         style = MaterialTheme.typography.titleSmall,
@@ -827,8 +891,9 @@ private fun CreditCardDetailCard(
                     summary.activeInstallments.forEach { plan ->
                         val progress = if (plan.totalMonths > 0) plan.paidMonths.toFloat() / plan.totalMonths else 0f
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            color = financeColors.elevatedSurface,
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.subtleBorder),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -855,32 +920,30 @@ private fun CreditCardDetailCard(
                                     }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Button(
                                             onClick = { onPayInstallment(plan) },
                                             shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, financeColors.activeBorder),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.secondary,
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary,
                                             ),
                                             modifier = Modifier.height(34.dp),
                                         ) {
                                             Text("Pagar mes", style = MaterialTheme.typography.labelSmall)
                                         }
-                                        IconButton(
+                                        BorderedIconButton(
+                                            icon = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "Eliminar compra MSI",
                                             onClick = { onDeleteInstallment(plan) },
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .testTag("msi_delete_${plan.id}"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Eliminar compra MSI",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
+                                            containerColor = financeColors.raisedSurface,
+                                            buttonSize = 34.dp,
+                                            iconSize = 17.dp,
+                                            modifier = Modifier.testTag("msi_delete_${plan.id}"),
+                                        )
                                     }
                                 }
                                 LinearProgressIndicator(
@@ -922,7 +985,7 @@ private fun LoanCard(
             .clickable(onClick = onCardClick),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -930,13 +993,14 @@ private fun LoanCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(if (isLent) financeColors.warningContainer else financeColors.expenseContainer),
+                        .background(financeColors.elevatedSurface)
+                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = accountTypeIcon(account.accountType),
                         contentDescription = null,
-                        tint = if (isLent) financeColors.warning else financeColors.expense,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -969,8 +1033,20 @@ private fun LoanCard(
                         )
                     }
                 }
-                IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, contentDescription = "Editar préstamo") }
-                IconButton(onClick = onDelete) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar préstamo") }
+                BorderedIconButton(
+                    icon = Icons.Rounded.Edit,
+                    contentDescription = "Editar préstamo",
+                    onClick = onEdit,
+                    buttonSize = 36.dp,
+                    iconSize = 18.dp,
+                )
+                BorderedIconButton(
+                    icon = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Eliminar préstamo",
+                    onClick = onDelete,
+                    buttonSize = 36.dp,
+                    iconSize = 18.dp,
+                )
             }
 
             Row(
@@ -988,12 +1064,17 @@ private fun LoanCard(
                         text = FinanceFormatters.currency(account.balance, hideBalances),
                         style = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMono),
                         fontWeight = FontWeight.Bold,
-                        color = if (isLent) financeColors.warning else financeColors.expense,
+                        color = when {
+                            account.balance <= 0.004 -> financeColors.neutral
+                            isLent -> financeColors.income
+                            else -> financeColors.expense
+                        },
                     )
                 }
                 Button(
                     onClick = onActionClick,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))

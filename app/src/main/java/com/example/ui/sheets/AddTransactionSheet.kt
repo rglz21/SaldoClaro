@@ -1,5 +1,6 @@
 package com.example.ui.sheets
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,12 +21,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -33,7 +34,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -59,6 +59,7 @@ import com.example.ui.components.FinanceComboBox
 import com.example.ui.components.GestureSafeModalBottomSheet
 import com.example.ui.components.categoryIconByName
 import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.LocalFinanceColors
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 import java.util.Locale
@@ -153,6 +154,7 @@ fun AddTransactionSheet(
     ) -> Unit = { _, _, _, _, _, _, _, _ -> },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val financeColors = LocalFinanceColors.current
     val isEditing = editingTransaction != null
     val isEditingMsiPurchase = editingTransaction != null &&
         editingTransaction.transactionType == TransactionType.EXPENSE &&
@@ -257,16 +259,32 @@ fun AddTransactionSheet(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let {
-                        // Add 12h offset to avoid UTC midnight rolling back a day in local TZ
-                        selectedDateMillis = it + 43_200_000L
-                    }
-                    showDatePicker = false
-                }) { Text("Elegir") }
+                OutlinedButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let {
+                            // Add 12h offset to avoid UTC midnight rolling back a day in local TZ
+                            selectedDateMillis = it + 43_200_000L
+                        }
+                        showDatePicker = false
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.raisedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) { Text("Elegir") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { showDatePicker = false },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) { Text("Cancelar") }
             },
         ) {
             DatePicker(state = pickerState)
@@ -312,6 +330,14 @@ fun AddTransactionSheet(
                             errorMessage = null
                         },
                         shape = SegmentedButtonDefaults.itemShape(index, MovementSheetMode.entries.size),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = financeColors.raisedSurface,
+                            activeContentColor = MaterialTheme.colorScheme.onSurface,
+                            activeBorderColor = MaterialTheme.colorScheme.primary,
+                            inactiveContainerColor = MaterialTheme.colorScheme.surface,
+                            inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            inactiveBorderColor = financeColors.interactiveBorder,
+                        ),
                         modifier = Modifier.testTag("movement_mode_${item.name.lowercase()}"),
                     ) {
                         Text(item.labelEs, maxLines = 1)
@@ -321,8 +347,9 @@ fun AddTransactionSheet(
 
             if (accounts.isEmpty()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = financeColors.elevatedSurface,
                     shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, financeColors.subtleBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -339,6 +366,7 @@ fun AddTransactionSheet(
                                 onCreateAccountFirst(AccountType.DEBIT)
                             },
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.activeBorder),
                         ) {
                             Text("Agregar cuenta o tarjeta")
                         }
@@ -350,8 +378,9 @@ fun AddTransactionSheet(
 
             if (mode == MovementSheetMode.MSI && creditCards.isEmpty()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    color = financeColors.elevatedSurface,
                     shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -361,7 +390,7 @@ fun AddTransactionSheet(
                         Text(
                             text = "Necesitas registrar una Tarjeta de Crédito para agregar compras a Meses Sin Intereses.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Button(
                             onClick = {
@@ -369,6 +398,7 @@ fun AddTransactionSheet(
                                 onCreateAccountFirst(AccountType.CREDIT)
                             },
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.activeBorder),
                         ) {
                             Text("Agregar Tarjeta de Crédito")
                         }
@@ -493,8 +523,9 @@ fun AddTransactionSheet(
                 val months = if (selectedMsiPreset.months > 0) selectedMsiPreset.months else (customMsiMonthsText.toIntOrNull() ?: 0)
                 if (totalAmt > 0.0 && months >= 2) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = financeColors.elevatedSurface,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.subtleBorder),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -504,13 +535,13 @@ fun AddTransactionSheet(
                             Text(
                                 text = "Cuota mensual estimada",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = FinanceFormatters.currency(totalAmt / months),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = financeColors.expense,
                             )
                         }
                     }
@@ -605,6 +636,11 @@ fun AddTransactionSheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Cancelar")
@@ -710,6 +746,7 @@ fun AddTransactionSheet(
                         }
                     },
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier
                         .weight(1.3f)
                         .testTag("save_tx_button"),
@@ -731,10 +768,12 @@ private fun DateOptionButton(
     modifier: Modifier = Modifier,
     showCalendarIcon: Boolean = false,
 ) {
+    val financeColors = LocalFinanceColors.current
     if (selected) {
         Button(
             onClick = onClick,
             shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             modifier = modifier,
         ) {
@@ -750,6 +789,11 @@ private fun DateOptionButton(
         OutlinedButton(
             onClick = onClick,
             shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, financeColors.interactiveBorder),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = financeColors.elevatedSurface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             modifier = modifier,
         ) {

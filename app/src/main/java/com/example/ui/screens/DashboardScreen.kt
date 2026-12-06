@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +37,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,9 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +56,7 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
+import com.example.ui.components.BorderedIconButton
 import com.example.ui.components.EmptyFinanceCard
 import com.example.ui.components.LocalStorageNoticeBanner
 import com.example.ui.components.PillBadge
@@ -120,8 +118,8 @@ fun DashboardScreen(
                 QuickActionTile(
                     icon = Icons.Rounded.ArrowUpward,
                     label = stringResource(R.string.quick_expense),
-                    accentColor = financeColors.expense,
-                    containerColor = financeColors.expenseContainer,
+                    accentColor = MaterialTheme.colorScheme.onSurface,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     testTag = "quick_action_expense",
                     onClick = { onOpenMovementSheet(MovementSheetMode.EXPENSE, null, null) },
                     modifier = Modifier.weight(1f),
@@ -129,8 +127,8 @@ fun DashboardScreen(
                 QuickActionTile(
                     icon = Icons.Rounded.ArrowDownward,
                     label = stringResource(R.string.quick_income),
-                    accentColor = financeColors.income,
-                    containerColor = financeColors.incomeContainer,
+                    accentColor = MaterialTheme.colorScheme.onSurface,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     testTag = "quick_action_income",
                     onClick = { onOpenMovementSheet(MovementSheetMode.INCOME, null, null) },
                     modifier = Modifier.weight(1f),
@@ -138,8 +136,8 @@ fun DashboardScreen(
                 QuickActionTile(
                     icon = Icons.AutoMirrored.Rounded.CompareArrows,
                     label = stringResource(R.string.quick_transfer),
-                    accentColor = financeColors.transfer,
-                    containerColor = financeColors.transferContainer,
+                    accentColor = MaterialTheme.colorScheme.onSurface,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     testTag = "quick_action_transfer",
                     onClick = { onOpenMovementSheet(MovementSheetMode.TRANSFER, null, null) },
                     modifier = Modifier.weight(1f),
@@ -147,8 +145,8 @@ fun DashboardScreen(
                 QuickActionTile(
                     icon = Icons.Rounded.CreditCard,
                     label = stringResource(R.string.quick_msi),
-                    accentColor = financeColors.warning,
-                    containerColor = financeColors.warningContainer,
+                    accentColor = MaterialTheme.colorScheme.onSurface,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     testTag = "quick_action_msi",
                     onClick = { onOpenMovementSheet(MovementSheetMode.MSI, null, null) },
                     modifier = Modifier.weight(1f),
@@ -215,9 +213,10 @@ fun DashboardScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable(onClick = onNavigateToScheduled),
                 ) {
                     Row(
@@ -257,7 +256,7 @@ fun DashboardScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.medium)
@@ -286,16 +285,9 @@ fun DashboardScreen(
                                         daysLeft == 1 -> "Mañana"
                                         else -> "En $daysLeft días"
                                     },
-                                    containerColor = when {
-                                        isInc -> financeColors.incomeContainer
-                                        daysLeft <= 3 -> financeColors.warningContainer
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    contentColor = when {
-                                        isInc -> financeColors.income
-                                        daysLeft <= 3 -> financeColors.warning
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (daysLeft <= 3) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Spacer(Modifier.height(2.dp))
@@ -308,18 +300,21 @@ fun DashboardScreen(
                         Spacer(Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = (if (isInc) "+" else "") + FinanceFormatters.currency(item.amount, state.hideBalances),
+                                text = (if (isInc) "+" else "-") + FinanceFormatters.currency(item.amount, state.hideBalances),
                                 style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = if (isInc) financeColors.income else MaterialTheme.colorScheme.onSurface,
+                                color = if (isInc) financeColors.income else financeColors.expense,
                             )
                             Spacer(Modifier.height(4.dp))
                             Button(
                                 onClick = { onPayScheduledNow(item) },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                 shape = RoundedCornerShape(10.dp),
-                                colors = if (isInc) ButtonDefaults.buttonColors(containerColor = financeColors.income)
-                                else ButtonDefaults.buttonColors(),
+                                border = BorderStroke(1.dp, financeColors.activeBorder),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
                                 modifier = Modifier.height(32.dp),
                             ) {
                                 Text(if (isInc) "Recibir" else "Pagar", style = MaterialTheme.typography.labelSmall)
@@ -366,7 +361,7 @@ fun DashboardScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.medium)
@@ -380,13 +375,14 @@ fun DashboardScreen(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(catColor.copy(alpha = 0.14f)),
+                                .background(financeColors.elevatedSurface)
+                                .border(1.dp, financeColors.subtleBorder, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = categoryIconByName(tx.categoryLabel, catMeta?.iconKey),
                                 contentDescription = null,
-                                tint = catColor,
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -434,32 +430,26 @@ private fun HeroNetWorthCard(
     onTogglePrivacy: () -> Unit,
 ) {
     val financeColors = LocalFinanceColors.current
+    val totalDebt = state.creditDebtTotal + state.bankLoansTotal
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = financeColors.heroStart),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_finance_banner_1795301634759),
-                contentDescription = stringResource(R.string.cd_hero_background),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                financeColors.heroEnd.copy(alpha = 0.90f),
-                                financeColors.heroStart.copy(alpha = 0.62f),
-                                financeColors.heroEnd.copy(alpha = 0.45f),
-                            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            financeColors.heroStart,
+                            financeColors.heroEnd,
                         )
                     )
-            )
+                )
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -473,24 +463,24 @@ private fun HeroNetWorthCard(
                     Text(
                         text = "Patrimonio neto",
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    IconButton(
+                    BorderedIconButton(
+                        icon = if (state.hideBalances) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = stringResource(R.string.cd_toggle_privacy),
                         onClick = onTogglePrivacy,
+                        containerColor = financeColors.raisedSurface,
+                        borderColor = financeColors.interactiveBorder,
+                        buttonSize = 36.dp,
+                        iconSize = 18.dp,
                         modifier = Modifier.testTag("toggle_privacy_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (state.hideBalances) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = stringResource(R.string.cd_toggle_privacy),
-                            tint = Color.White,
-                        )
-                    }
+                    )
                 }
                 Text(
                     text = FinanceFormatters.currency(state.netWorth, state.hideBalances),
                     style = MaterialTheme.typography.displaySmall.copy(fontFamily = JetBrainsMono),
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = financeColors.amountColor(state.netWorth),
                     modifier = Modifier.testTag("net_worth_value"),
                 )
                 Spacer(Modifier.height(16.dp))
@@ -501,22 +491,19 @@ private fun HeroNetWorthCard(
                     HeroMiniMetric(
                         label = "Disponible",
                         value = FinanceFormatters.currency(state.liquidTotal, state.hideBalances),
-                        accent = Color(0xFF7CF0BE),
+                        accent = financeColors.amountColor(state.liquidTotal),
                         modifier = Modifier.weight(1f),
                     )
                     HeroMiniMetric(
                         label = "Deuda total",
-                        value = FinanceFormatters.currency(
-                            state.creditDebtTotal + state.bankLoansTotal,
-                            state.hideBalances,
-                        ),
-                        accent = Color(0xFFFFB4AB),
+                        value = FinanceFormatters.currency(totalDebt, state.hideBalances),
+                        accent = if (totalDebt > 0.004) financeColors.expense else financeColors.neutral,
                         modifier = Modifier.weight(1f),
                     )
                     HeroMiniMetric(
                         label = "Por cobrar",
                         value = FinanceFormatters.currency(state.lentLoansTotal, state.hideBalances),
-                        accent = financeColors.goldAccent,
+                        accent = if (state.lentLoansTotal > 0.004) financeColors.income else financeColors.neutral,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -534,8 +521,9 @@ private fun HeroMiniMetric(
 ) {
     Surface(
         modifier = modifier,
-        color = Color.Black.copy(alpha = 0.24f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, LocalFinanceColors.current.subtleBorder),
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
             Text(
@@ -569,11 +557,12 @@ private fun MonthlyCashflowCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onOpenCalendar)
             .testTag("dashboard_open_calendar_card"),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -602,8 +591,8 @@ private fun MonthlyCashflowCard(
                 }
                 PillBadge(
                     text = FinanceFormatters.currency(balance, hideBalances, showSign = true),
-                    containerColor = if (balance >= 0) financeColors.incomeContainer else financeColors.expenseContainer,
-                    contentColor = if (balance >= 0) financeColors.income else financeColors.expense,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = financeColors.amountColor(balance),
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -621,7 +610,7 @@ private fun MonthlyCashflowCard(
                         text = FinanceFormatters.currency(monthIncome, hideBalances),
                         style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMono),
                         fontWeight = FontWeight.Bold,
-                        color = financeColors.income,
+                        color = if (monthIncome > 0.004) financeColors.income else financeColors.neutral,
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -634,7 +623,7 @@ private fun MonthlyCashflowCard(
                         text = FinanceFormatters.currency(monthExpense, hideBalances),
                         style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMono),
                         fontWeight = FontWeight.Bold,
-                        color = financeColors.expense,
+                        color = if (monthExpense > 0.004) financeColors.expense else financeColors.neutral,
                     )
                 }
             }
@@ -663,7 +652,7 @@ private fun DashboardCreditCardRow(
             .clickable(onClick = onCardClick),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -688,8 +677,8 @@ private fun DashboardCreditCardRow(
                 }
                 PillBadge(
                     text = "Pago en ${summary.nextPaymentDue.daysRemaining}d",
-                    containerColor = if (summary.nextPaymentDue.daysRemaining <= 5) financeColors.warningContainer else MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (summary.nextPaymentDue.daysRemaining <= 5) financeColors.warning else MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Row(
@@ -707,19 +696,20 @@ private fun DashboardCreditCardRow(
                         text = FinanceFormatters.currency(summary.card.balance, hideBalances),
                         style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMono),
                         fontWeight = FontWeight.Bold,
-                        color = financeColors.expense,
+                        color = if (summary.card.balance > 0.004) financeColors.expense else financeColors.neutral,
                     )
                     if (summary.monthlyMsiAmount > 0.0) {
                         Text(
                             text = "Incluye ${FinanceFormatters.currency(summary.monthlyMsiAmount, hideBalances)}/mes en MSI",
                             style = MaterialTheme.typography.labelSmall,
-                            color = financeColors.warning,
+                            color = financeColors.neutral,
                         )
                     }
                 }
                 Button(
                     onClick = onPayClick,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))

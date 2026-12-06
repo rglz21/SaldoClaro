@@ -1,5 +1,6 @@
 package com.example.ui.sheets
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +44,7 @@ import com.example.ui.components.AccountPickerField
 import com.example.ui.components.FinanceComboBox
 import com.example.ui.components.GestureSafeModalBottomSheet
 import com.example.ui.components.accountTypeIcon
+import com.example.ui.theme.LocalFinanceColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,6 +56,7 @@ fun AddAccountSheet(
     onSave: (AccountEntity, Boolean) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val financeColors = LocalFinanceColors.current
 
     var selectedType by remember {
         mutableStateOf(editingAccount?.accountType ?: initialType)
@@ -167,8 +171,9 @@ fun AddAccountSheet(
             if (editingAccount != null && selectedType != editingAccount.accountType) {
                 val bothLiquid = editingAccount.accountType.isLiquidAsset && selectedType.isLiquidAsset
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    color = financeColors.elevatedSurface,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, financeColors.subtleBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -179,7 +184,7 @@ fun AddAccountSheet(
                         Icon(
                             imageVector = Icons.Rounded.Info,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = if (bothLiquid) {
@@ -188,7 +193,7 @@ fun AddAccountSheet(
                                 "Se cambiará de ${editingAccount.accountType.labelEs} a ${selectedType.labelEs}. Revisa el saldo y los datos propios de este tipo antes de actualizar."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -454,6 +459,11 @@ fun AddAccountSheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Cancelar")
@@ -510,6 +520,7 @@ fun AddAccountSheet(
                         )
                     },
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier
                         .weight(1.3f)
                         .testTag("save_account_button"),
@@ -533,11 +544,13 @@ private fun LoanDisbursementSection(
     onSelectAccount: (Long?) -> Unit,
     onToggleApplyNow: (Boolean) -> Unit,
 ) {
+    val financeColors = LocalFinanceColors.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (candidates.isEmpty()) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                color = financeColors.elevatedSurface,
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, financeColors.subtleBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -561,8 +574,9 @@ private fun LoanDisbursementSection(
 
             if (isNewLoan && selectedAccountId != null) {
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    color = financeColors.elevatedSurface,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(

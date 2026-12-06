@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/app_icon_saldoclaro_1795301631953"
+        android:drawable="@drawable/ic_finanr_coin_1796590852976"
         android:gravity="center" />
 </layer-list>

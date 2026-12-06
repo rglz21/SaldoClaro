@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,11 +40,10 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,8 +59,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.RecurringKind
 import com.example.data.model.ScheduledPaymentEntity
+import com.example.ui.components.BorderedIconButton
 import com.example.ui.components.EmptyFinanceCard
 import com.example.ui.components.PillBadge
+import com.example.ui.components.financeFilterChipBorder
+import com.example.ui.components.financeFilterChipColors
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.viewmodel.FinanceUiState
@@ -111,18 +114,25 @@ fun ScheduledScreen(
         val target = pendingDelete!!
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Eliminar ${target.name}") },
             text = { Text("Se eliminará este registro programado. Los movimientos ya registrados se conservarán.") },
             confirmButton = {
-                TextButton(onClick = {
-                    onDeleteScheduled(target)
-                    pendingDelete = null
-                }) {
+                OutlinedButton(
+                    onClick = {
+                        onDeleteScheduled(target)
+                        pendingDelete = null
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                ) {
                     Text("Eliminar", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { pendingDelete = null },
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                ) { Text("Cancelar") }
             },
         )
     }
@@ -141,7 +151,8 @@ fun ScheduledScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, financeColors.interactiveBorder),
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -153,28 +164,27 @@ fun ScheduledScreen(
                             Text(
                                 text = "Balance recurrente mensual",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = FinanceFormatters.currency(recurringNet, state.hideBalances, showSign = true),
                                 style = MaterialTheme.typography.displaySmall.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = if (recurringNet >= 0) financeColors.income else financeColors.expense,
+                                color = financeColors.amountColor(recurringNet),
                             )
                         }
-                        IconButton(
+                        BorderedIconButton(
+                            icon = Icons.Rounded.NotificationsActive,
+                            contentDescription = "Configurar recordatorios de pago",
                             onClick = onOpenNotifications,
+                            containerColor = financeColors.elevatedSurface,
+                            buttonSize = 38.dp,
+                            iconSize = 19.dp,
                             modifier = Modifier.testTag("scheduled_notifications_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = "Configurar recordatorios de pago",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
+                        )
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f))
+                    HorizontalDivider(color = financeColors.subtleBorder)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -184,26 +194,26 @@ fun ScheduledScreen(
                             Text(
                                 text = "Ingresos frec. / mes",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = "+${FinanceFormatters.currency(totalMonthlyIn, state.hideBalances)}",
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = financeColors.income,
+                                color = if (totalMonthlyIn > 0.004) financeColors.income else financeColors.neutral,
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Suscrip. + Pagos / mes",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = "-${FinanceFormatters.currency(totalMonthlyOut, state.hideBalances)}",
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = financeColors.expense,
+                                color = if (totalMonthlyOut > 0.004) financeColors.expense else financeColors.neutral,
                             )
                         }
                     }
@@ -215,6 +225,11 @@ fun ScheduledScreen(
                         FilledTonalButton(
                             onClick = { onAddScheduled(RecurringKind.ONE_TIME_PAYMENT) },
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = financeColors.elevatedSurface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -227,6 +242,11 @@ fun ScheduledScreen(
                         FilledTonalButton(
                             onClick = { onAddScheduled(RecurringKind.RECURRING_INCOME) },
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = financeColors.elevatedSurface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -239,6 +259,11 @@ fun ScheduledScreen(
                         FilledTonalButton(
                             onClick = { onAddScheduled(RecurringKind.SUBSCRIPTION) },
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = financeColors.elevatedSurface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -257,10 +282,13 @@ fun ScheduledScreen(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(ScheduledFilter.entries) { item ->
+                    val isSelected = filter == item
                     FilterChip(
-                        selected = filter == item,
+                        selected = isSelected,
                         onClick = { filter = item },
                         label = { Text(item.labelEs) },
+                        colors = financeFilterChipColors(),
+                        border = financeFilterChipBorder(isSelected),
                         modifier = Modifier.testTag("scheduled_filter_${item.name.lowercase()}"),
                     )
                 }
@@ -313,18 +341,8 @@ fun ScheduledScreen(
                 val isSub = item.recurringKind == RecurringKind.SUBSCRIPTION
                 val isOneTime = item.recurringKind.isOneTime || item.recurrenceFrequency.isOneTime
 
-                val iconBg = when {
-                    isIncome -> financeColors.incomeContainer
-                    isOneTime -> MaterialTheme.colorScheme.primaryContainer
-                    isSub -> financeColors.transferContainer
-                    else -> financeColors.warningContainer
-                }
-                val iconTint = when {
-                    isIncome -> financeColors.income
-                    isOneTime -> MaterialTheme.colorScheme.primary
-                    isSub -> financeColors.transfer
-                    else -> financeColors.warning
-                }
+                val iconBg = MaterialTheme.colorScheme.surfaceVariant
+                val iconTint = MaterialTheme.colorScheme.onSurface
                 val iconVector = when (item.recurringKind) {
                     RecurringKind.ONE_TIME_PAYMENT -> Icons.Rounded.EventNote
                     RecurringKind.RECURRING_INCOME -> Icons.Rounded.TrendingUp
@@ -340,7 +358,7 @@ fun ScheduledScreen(
                         .clickable { onScheduledClick(item) },
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -348,7 +366,8 @@ fun ScheduledScreen(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(iconBg),
+                                    .background(financeColors.elevatedSurface)
+                                    .border(1.dp, financeColors.subtleBorder, CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -387,10 +406,10 @@ fun ScheduledScreen(
                         ) {
                             Column {
                                 Text(
-                                    text = (if (isIncome) "+" else "") + FinanceFormatters.currency(item.amount, state.hideBalances),
+                                    text = (if (isIncome) "+" else "-") + FinanceFormatters.currency(item.amount, state.hideBalances),
                                     style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMono),
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isIncome) financeColors.income else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isIncome) financeColors.income else financeColors.expense,
                                 )
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -413,22 +432,15 @@ fun ScheduledScreen(
                                                 daysLeft == 1 -> "Mañana"
                                                 else -> "En ${daysLeft}d"
                                             },
-                                            containerColor = when {
-                                                isIncome -> financeColors.incomeContainer
-                                                daysLeft <= 3 -> financeColors.expenseContainer
-                                                else -> MaterialTheme.colorScheme.surfaceVariant
-                                            },
-                                            contentColor = when {
-                                                isIncome -> financeColors.income
-                                                daysLeft <= 3 -> financeColors.expense
-                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            contentColor = if (daysLeft <= 3) MaterialTheme.colorScheme.onSurface
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     } else if (isOneTime) {
                                         PillBadge(
                                             text = "Completado",
-                                            containerColor = financeColors.incomeContainer,
-                                            contentColor = financeColors.income,
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                 }
@@ -444,11 +456,11 @@ fun ScheduledScreen(
                                 onClick = { onPayNow(item) },
                                 enabled = item.isActive,
                                 shape = RoundedCornerShape(12.dp),
-                                colors = if (isIncome) {
-                                    ButtonDefaults.buttonColors(containerColor = financeColors.income)
-                                } else {
-                                    ButtonDefaults.buttonColors()
-                                },
+                                border = BorderStroke(1.dp, financeColors.activeBorder),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
                                 modifier = Modifier.testTag("pay_scheduled_${item.id}"),
                             ) {
                                 Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -456,12 +468,20 @@ fun ScheduledScreen(
                                 Text(if (isIncome) "Registrar ingreso hoy" else "Registrar pago hoy")
                             }
                             Row {
-                                IconButton(onClick = { onEditScheduled(item) }) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = "Editar registro programado")
-                                }
-                                IconButton(onClick = { pendingDelete = item }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar registro programado")
-                                }
+                                BorderedIconButton(
+                                    icon = Icons.Rounded.Edit,
+                                    contentDescription = "Editar registro programado",
+                                    onClick = { onEditScheduled(item) },
+                                    buttonSize = 36.dp,
+                                    iconSize = 18.dp,
+                                )
+                                BorderedIconButton(
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Eliminar registro programado",
+                                    onClick = { pendingDelete = item },
+                                    buttonSize = 36.dp,
+                                    iconSize = 18.dp,
+                                )
                             }
                         }
                     }

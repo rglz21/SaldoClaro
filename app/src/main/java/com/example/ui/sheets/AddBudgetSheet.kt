@@ -1,5 +1,6 @@
 package com.example.ui.sheets
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,9 +18,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import com.example.ui.components.AvailableCategoryIcons
 import com.example.ui.components.FinanceComboBox
 import com.example.ui.components.GestureSafeModalBottomSheet
 import com.example.ui.components.categoryIconByName
+import com.example.ui.theme.LocalFinanceColors
 import com.example.util.FinanceFormatters
 
 private enum class CategoryKindOption(val labelEs: String, val isIncome: Boolean) {
@@ -54,6 +56,7 @@ fun AddCategorySheet(
     onSave: (CategoryEntity) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val financeColors = LocalFinanceColors.current
     var name by remember { mutableStateOf(editingCategory?.name.orEmpty()) }
     var kind by remember {
         mutableStateOf(
@@ -157,6 +160,11 @@ fun AddCategorySheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Cancelar")
@@ -181,6 +189,7 @@ fun AddCategorySheet(
                         )
                     },
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier
                         .weight(1.3f)
                         .testTag("save_category_button"),
@@ -203,6 +212,7 @@ fun AddBudgetSheet(
     onSave: (CategoryEntity, Double) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val financeColors = LocalFinanceColors.current
     val expenseCategories = remember(categories) { categories.filter { !it.isIncome } }
     var selectedCategory by remember(expenseCategories, preselectedCategory) {
         mutableStateOf(preselectedCategory ?: expenseCategories.firstOrNull())
@@ -287,6 +297,11 @@ fun AddBudgetSheet(
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Cancelar")
@@ -306,6 +321,7 @@ fun AddBudgetSheet(
                         onSave(target, limit)
                     },
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     modifier = Modifier
                         .weight(1.3f)
                         .testTag("save_budget_button"),

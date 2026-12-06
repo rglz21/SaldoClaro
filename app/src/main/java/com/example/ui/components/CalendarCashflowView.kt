@@ -362,51 +362,57 @@ fun CalendarCashflowView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        IconButton(
+                        BorderedIconButton(
+                            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = "Mes anterior",
                             onClick = { shiftMonth(-1) },
+                            buttonSize = 36.dp,
+                            iconSize = 20.dp,
                             modifier = Modifier.testTag("calendar_prev_month"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                contentDescription = "Mes anterior",
-                            )
-                        }
+                        )
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = FinanceFormatters.monthYear(monthTitleMillis),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
-                            TextButton(
+                            Spacer(Modifier.height(4.dp))
+                            Surface(
                                 onClick = {
                                     displayedYear = todayCal.get(Calendar.YEAR)
                                     displayedMonth = todayCal.get(Calendar.MONTH)
                                     selectedDayStart = todayStart
                                 },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier
-                                    .height(26.dp)
-                                    .testTag("calendar_jump_today"),
+                                shape = RoundedCornerShape(999.dp),
+                                color = financeColors.elevatedSurface,
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                modifier = Modifier.testTag("calendar_jump_today"),
                             ) {
-                                Text("Ir a hoy", style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    text = "Ir a hoy",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
                             }
                         }
-                        IconButton(
+                        BorderedIconButton(
+                            icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Mes siguiente",
                             onClick = { shiftMonth(1) },
+                            buttonSize = 36.dp,
+                            iconSize = 20.dp,
                             modifier = Modifier.testTag("calendar_next_month"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = "Mes siguiente",
-                            )
-                        }
+                        )
                     }
 
                     // Visible month totals strip
                     val monthNet = monthTotals.first - monthTotals.second
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        color = financeColors.elevatedSurface,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.subtleBorder),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -422,21 +428,21 @@ fun CalendarCashflowView(
                                 MiniFlowColumn(
                                     label = "Ingresos mes",
                                     value = FinanceFormatters.currency(monthTotals.first, hideBalances),
-                                    color = financeColors.income,
+                                    color = if (monthTotals.first > 0.004) financeColors.income else financeColors.neutral,
                                     alignment = Alignment.Start,
                                     modifier = Modifier.weight(1f),
                                 )
                                 MiniFlowColumn(
                                     label = "Gastos mes",
                                     value = FinanceFormatters.currency(monthTotals.second, hideBalances),
-                                    color = financeColors.expense,
+                                    color = if (monthTotals.second > 0.004) financeColors.expense else financeColors.neutral,
                                     alignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.weight(1f),
                                 )
                                 MiniFlowColumn(
                                     label = "Balance",
                                     value = FinanceFormatters.currency(monthNet, hideBalances, showSign = true),
-                                    color = if (monthNet >= 0) financeColors.income else financeColors.expense,
+                                    color = financeColors.amountColor(monthNet),
                                     alignment = Alignment.End,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -492,8 +498,10 @@ fun CalendarCashflowView(
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                             },
+                            colors = financeFilterChipColors(),
+                            border = financeFilterChipBorder(showProjectedEvents),
                             modifier = Modifier
-                                .height(28.dp)
+                                .height(30.dp)
                                 .testTag("calendar_toggle_projected"),
                         )
                         FilterChip(
@@ -505,8 +513,10 @@ fun CalendarCashflowView(
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                             },
+                            colors = financeFilterChipColors(),
+                            border = financeFilterChipBorder(includeCardPaymentsInCells),
                             modifier = Modifier
-                                .height(28.dp)
+                                .height(30.dp)
                                 .testTag("calendar_toggle_card_payments"),
                         )
                     }
@@ -627,6 +637,7 @@ fun CalendarCashflowView(
                                 FilledTonalButton(
                                     onClick = { onScheduleForDate(selectedDayStart + 43_200_000L) },
                                     shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                     modifier = Modifier.testTag("calendar_schedule_for_day_button"),
                                 ) {
@@ -638,6 +649,7 @@ fun CalendarCashflowView(
                             FilledTonalButton(
                                 onClick = { onAddForDate(selectedDayStart + 43_200_000L) },
                                 shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier.testTag("calendar_add_for_day_button"),
                             ) {
@@ -656,21 +668,21 @@ fun CalendarCashflowView(
                         DayMetricBox(
                             label = "Ingresado",
                             value = FinanceFormatters.currency(dayInflow, hideBalances),
-                            accent = financeColors.income,
-                            container = financeColors.incomeContainer,
+                            accent = if (dayInflow > 0.004) financeColors.income else financeColors.neutral,
+                            container = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.weight(1f),
                         )
                         DayMetricBox(
                             label = if (includeCardPaymentsInCells && selectedDayFlow.cardPayments > 0.0) "Salidas" else "Gastado",
                             value = FinanceFormatters.currency(dayOutflow, hideBalances),
-                            accent = financeColors.expense,
-                            container = financeColors.expenseContainer,
+                            accent = if (dayOutflow > 0.004) financeColors.expense else financeColors.neutral,
+                            container = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.weight(1f),
                         )
                         DayMetricBox(
                             label = "Flujo neto",
                             value = FinanceFormatters.currency(dayNet, hideBalances, showSign = true),
-                            accent = if (dayNet >= 0) financeColors.income else financeColors.expense,
+                            accent = financeColors.amountColor(dayNet),
                             container = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.weight(1f),
                         )
@@ -945,27 +957,28 @@ fun CalendarCashflowView(
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.medium)
                         .clickable { onTransactionClick(tx) },
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+                        modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(catColor.copy(alpha = 0.14f)),
+                                .background(financeColors.elevatedSurface)
+                                .border(1.dp, financeColors.subtleBorder, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = categoryIconByName(tx.categoryLabel, catMeta?.iconKey),
                                 contentDescription = null,
-                                tint = catColor,
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -1007,31 +1020,25 @@ fun CalendarCashflowView(
                                 fontWeight = FontWeight.Bold,
                                 color = amountColor,
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                BorderedIconButton(
+                                    icon = Icons.Rounded.Edit,
+                                    contentDescription = "Editar movimiento",
                                     onClick = { onRequestEdit(tx) },
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .testTag("cal_tx_edit_${tx.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Editar movimiento",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                IconButton(
+                                    buttonSize = 32.dp,
+                                    iconSize = 16.dp,
+                                    modifier = Modifier.testTag("cal_tx_edit_${tx.id}"),
+                                )
+                                BorderedIconButton(
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Eliminar movimiento",
                                     onClick = { onRequestDelete(tx) },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Eliminar movimiento",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                                    buttonSize = 32.dp,
+                                    iconSize = 16.dp,
+                                )
                             }
                         }
                     }
@@ -1049,48 +1056,18 @@ private fun ProjectedEventCard(
     onQuickExecute: (() -> Unit)? = null,
 ) {
     val financeColors = LocalFinanceColors.current
-    val (icon, tint, container) = when (event.kind) {
-        ProjectedEventKind.ONE_TIME_PAYMENT -> Triple(
-            Icons.Rounded.EventNote,
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primaryContainer,
-        )
-        ProjectedEventKind.RECURRING_INCOME -> Triple(
-            Icons.Rounded.TrendingUp,
-            financeColors.income,
-            financeColors.incomeContainer,
-        )
-        ProjectedEventKind.SUBSCRIPTION -> Triple(
-            Icons.Rounded.Subscriptions,
-            financeColors.transfer,
-            financeColors.transferContainer,
-        )
-        ProjectedEventKind.RECURRING_BILL -> Triple(
-            Icons.Rounded.Bolt,
-            financeColors.warning,
-            financeColors.warningContainer,
-        )
-        ProjectedEventKind.CARD_CUTOFF -> Triple(
-            Icons.Rounded.Event,
-            MaterialTheme.colorScheme.tertiary,
-            MaterialTheme.colorScheme.tertiaryContainer,
-        )
-        ProjectedEventKind.CARD_PAYMENT_DUE -> Triple(
-            Icons.Rounded.CreditCard,
-            financeColors.expense,
-            financeColors.expenseContainer,
-        )
-        ProjectedEventKind.BANK_LOAN_PAYMENT -> Triple(
-            Icons.Rounded.ReceiptLong,
-            financeColors.warning,
-            financeColors.warningContainer,
-        )
-        ProjectedEventKind.LENT_LOAN_COLLECTION -> Triple(
-            Icons.Rounded.Handshake,
-            financeColors.income,
-            financeColors.incomeContainer,
-        )
+    val icon = when (event.kind) {
+        ProjectedEventKind.ONE_TIME_PAYMENT -> Icons.Rounded.EventNote
+        ProjectedEventKind.RECURRING_INCOME -> Icons.Rounded.TrendingUp
+        ProjectedEventKind.SUBSCRIPTION -> Icons.Rounded.Subscriptions
+        ProjectedEventKind.RECURRING_BILL -> Icons.Rounded.Bolt
+        ProjectedEventKind.CARD_CUTOFF -> Icons.Rounded.Event
+        ProjectedEventKind.CARD_PAYMENT_DUE -> Icons.Rounded.CreditCard
+        ProjectedEventKind.BANK_LOAN_PAYMENT -> Icons.Rounded.ReceiptLong
+        ProjectedEventKind.LENT_LOAN_COLLECTION -> Icons.Rounded.Handshake
     }
+    val tint = MaterialTheme.colorScheme.onSurface
+    val container = MaterialTheme.colorScheme.surfaceVariant
 
     val amountPrefix = when {
         event.isInflow -> "+"
@@ -1100,13 +1077,13 @@ private fun ProjectedEventCard(
     val amountColor = when {
         event.isInflow -> financeColors.income
         event.isOutflow -> financeColors.expense
-        else -> tint
+        else -> financeColors.neutral
     }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, financeColors.interactiveBorder),
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
@@ -1178,8 +1155,9 @@ private fun ProjectedEventCard(
                 }
                 if (onQuickExecute != null) {
                     Surface(
-                        color = container,
+                        color = financeColors.raisedSurface,
                         shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onQuickExecute),
@@ -1225,17 +1203,18 @@ private fun CalendarDayCell(
     modifier: Modifier = Modifier,
 ) {
     val financeColors = LocalFinanceColors.current
+    val hasActivity = income > 0.0 || expense > 0.0 || hasTransfers
     val bgColor = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer
-        hasProjected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        income > 0.0 || expense > 0.0 || hasTransfers -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        else -> Color.Transparent
+        isSelected -> financeColors.raisedSurface
+        hasProjected -> financeColors.elevatedSurface
+        hasActivity -> financeColors.elevatedSurface
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
     val borderColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
-        isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-        hasProjected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        else -> Color.Transparent
+        isToday -> financeColors.activeBorder
+        hasProjected || hasActivity -> financeColors.interactiveBorder
+        else -> financeColors.subtleBorder
     }
 
     Column(
@@ -1244,7 +1223,7 @@ private fun CalendarDayCell(
             .clip(RoundedCornerShape(10.dp))
             .background(bgColor)
             .border(
-                width = if (isSelected) 1.5.dp else if (isToday || hasProjected) 1.dp else 0.dp,
+                width = if (isSelected) 1.5.dp else if (isToday) 1.25.dp else 1.dp,
                 color = borderColor,
                 shape = RoundedCornerShape(10.dp),
             )
@@ -1278,7 +1257,7 @@ private fun CalendarDayCell(
                     modifier = Modifier
                         .size(4.5.dp)
                         .clip(CircleShape)
-                        .background(financeColors.warning),
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant),
                 )
             }
             if (hasTransfers && !hasCardMarker) {
@@ -1376,6 +1355,7 @@ private fun DayMetricBox(
         modifier = modifier,
         color = container,
         shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, LocalFinanceColors.current.subtleBorder),
     ) {
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
             Text(

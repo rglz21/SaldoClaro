@@ -37,18 +37,19 @@ data class FinanceBackupSnapshot(
 }
 
 object FinanceBackupManager {
-    const val APP_IDENTIFIER = "SaldoClaro"
+    const val APP_IDENTIFIER = "FinanR"
+    private const val LEGACY_APP_IDENTIFIER = "SaldoClaro"
     const val CURRENT_SCHEMA_VERSION = 1
     private const val MAX_BACKUP_BYTES = 25 * 1024 * 1024 // 25 MB safety guard
 
     fun suggestedBackupFileName(nowMillis: Long = System.currentTimeMillis()): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date(nowMillis))
-        return "SaldoClaro_respaldo_$stamp.json"
+        return "FinanR_respaldo_$stamp.json"
     }
 
     fun suggestedCsvFileName(nowMillis: Long = System.currentTimeMillis()): String {
         val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(nowMillis))
-        return "SaldoClaro_movimientos_$stamp.csv"
+        return "FinanR_movimientos_$stamp.csv"
     }
 
     fun serializeToJson(snapshot: FinanceBackupSnapshot): String {
@@ -214,18 +215,18 @@ object FinanceBackupManager {
         val root = try {
             JSONObject(trimmed)
         } catch (_: Exception) {
-            throw IllegalArgumentException("El archivo no tiene un formato JSON válido de SaldoClaro.")
+            throw IllegalArgumentException("El archivo no tiene un formato JSON válido de FinanR.")
         }
 
         val appTag = root.optString("app", "")
         val hasCoreArrays = root.has("accounts") && root.has("transactions")
-        require(appTag == APP_IDENTIFIER || hasCoreArrays) {
-            "Este archivo no corresponde a un respaldo de SaldoClaro."
+        require(appTag == APP_IDENTIFIER || appTag == LEGACY_APP_IDENTIFIER || hasCoreArrays) {
+            "Este archivo no corresponde a un respaldo de FinanR."
         }
 
         val schemaVersion = root.optInt("schemaVersion", 1)
         require(schemaVersion in 1..CURRENT_SCHEMA_VERSION) {
-            "Versión de respaldo no compatible ($schemaVersion). Actualiza SaldoClaro para importarlo."
+            "Versión de respaldo no compatible ($schemaVersion). Actualiza FinanR para importarlo."
         }
 
         val exportedAtMillis = root.optLong("exportedAtMillis", System.currentTimeMillis())

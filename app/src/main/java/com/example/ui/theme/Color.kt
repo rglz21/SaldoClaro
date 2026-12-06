@@ -2,54 +2,44 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// User-Requested Obsidian & Burnished Gold Palette
-val ObsidianBlack = Color(0xFF0B0B0D)      // #0B0B0D
-val CharcoalSurface = Color(0xFF1E1F22)    // #1E1F22
-val RoyalGold = Color(0xFFCAA400)          // #CAA400
-val LuminousGold = Color(0xFFFFD34D)       // #FFD34D
-val WarmIvory = Color(0xFFF2EFE8)          // #F2EFE8
+// Layered Monochrome Dark Mode Palette (Pure Black -> Obsidian -> Charcoal -> Graphite -> Slate -> Silver -> White)
+val PureBlack = Color(0xFF000000)
+val ObsidianSurface = Color(0xFF101014)
+val CharcoalCardSurface = Color(0xFF17171D)
+val GraphiteElevatedSurface = Color(0xFF22222A)
+val SlateRaisedSurface = Color(0xFF2E2E38)
 
-// Tonal companions derived strictly from the 5-color palette
-val DeepGoldText = Color(0xFF3A2D00)
-val SoftGoldContainer = Color(0xFFFFF1BD)
-val DarkGoldContainer = Color(0xFF362C06)
-val DeepCharcoalVariant = Color(0xFF2A2B30)
-val DarkOutline = Color(0xFF42434A)
-val DarkOutlineSubtle = Color(0xFF2D2E33)
-val WarmIvoryMuted = Color(0xFFB5B2AA)
+// Crisp Monochrome Borders (designed to make every button & selectable surface unmistakably distinct)
+val SubtleCardBorder = Color(0xFF343440)
+val InteractiveSurfaceBorder = Color(0xFF525260)
+val StrongButtonBorder = Color(0xFF6C6C7C)
+val SelectedHighlightBorder = Color(0xFFAEAEBC)
 
-val PureCardSurface = Color(0xFFFFFFFF)
-val LightSandVariant = Color(0xFFE7E2D7)
-val LightOutline = Color(0xFFCFC8B8)
-val LightOutlineSubtle = Color(0xFFE3DDD1)
-val InkMuted = Color(0xFF55524B)
+// Monochrome Foregrounds
+val CrispWhite = Color(0xFFFFFFFF)
+val SoftWhite = Color(0xFFE6E6EC)
+val MutedSilver = Color(0xFFA8A8B6)
 
-// Semantic financial accents (harmonized with Obsidian & Gold)
-val IncomeEmerald = Color(0xFF159A66)
-val BrightEmerald = Color(0xFF34D399)
-val SoftMintContainer = Color(0xFFD8F3E7)
-val DarkMintContainer = Color(0xFF123326)
+// Strict Semantic Financial Amount Colors (Green = Positive, Blue = Neutral/Transfer, Red = Negative)
+val AmountPositiveGreen = Color(0xFF22C55E)
+val AmountNeutralBlue = Color(0xFF60A5FA)
+val AmountNegativeRed = Color(0xFFFF5252)
 
-val TerracottaExpense = Color(0xFFD9483B)
-val SoftCoral = Color(0xFFFF6E63)
-val SoftCoralContainer = Color(0xFFFDE4E1)
-val DarkCoralContainer = Color(0xFF3D1714)
+// Monochrome dark container chips (keeps UI strictly Black/Gray/White while amounts shine in semantic colors)
+val DarkAmountPillSurface = Color(0xFF202028)
+val DarkDestructiveContainer = Color(0xFF261A1C)
+val LightDestructiveText = Color(0xFFFFB4B6)
 
-val TransferBlue = Color(0xFF2F6FE4)
-val SoftBlue = Color(0xFF6BA6FF)
-val SoftBlueContainer = Color(0xFFDBEAFE)
-val DarkBlueContainer = Color(0xFF172745)
-
-// Chart & Category Accents (anchored in Gold + distinct jewel tones for clarity)
+// Monochrome Editorial Chart Palette (keeps category slices distinguishable without breaking Black/Gray/White look)
 val ChartPalette = listOf(
-    Color(0xFFFFD34D), // Luminous Gold
-    Color(0xFFCAA400), // Royal Gold
-    Color(0xFF34D399), // Emerald
-    Color(0xFFFF6E63), // Coral
-    Color(0xFF60A5FA), // Sky Blue
-    Color(0xFFA78BFA), // Violet
-    Color(0xFF2DD4BF), // Teal
-    Color(0xFFF472B6), // Rose
-    Color(0xFFFB923C), // Amber Orange
-    Color(0xFFA3E635), // Lime
+    Color(0xFFFFFFFF), // Pure White
+    Color(0xFFD4D4D8), // Zinc 300
+    Color(0xFFA1A1AA), // Zinc 400
+    Color(0xFF71717A), // Zinc 500
+    Color(0xFF52525B), // Zinc 600
+    Color(0xFFE4E4E7), // Zinc 200
+    Color(0xFFB4B4BC), // Silver
+    Color(0xFF8C8C96), // Pewter
+    Color(0xFF63636E), // Graphite
+    Color(0xFF3F3F46), // Charcoal
 )

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,13 +44,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,11 +71,14 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
+import com.example.ui.components.BorderedIconButton
 import com.example.ui.components.CalendarCashflowView
 import com.example.ui.components.EmptyFinanceCard
 import com.example.ui.components.PillBadge
 import com.example.ui.components.categoryColorByName
 import com.example.ui.components.categoryIconByName
+import com.example.ui.components.financeFilterChipBorder
+import com.example.ui.components.financeFilterChipColors
 import com.example.ui.components.isLoanRepaymentCollection
 import com.example.ui.sheets.MovementSheetMode
 import com.example.ui.theme.JetBrainsMono
@@ -237,10 +242,11 @@ fun TransactionsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     enabled = rangeState.selectedStartDateMillis != null,
+                    border = BorderStroke(1.dp, financeColors.activeBorder),
                     onClick = {
-                        val startUtc = rangeState.selectedStartDateMillis ?: return@TextButton
+                        val startUtc = rangeState.selectedStartDateMillis ?: return@Button
                         val endUtc = rangeState.selectedEndDateMillis ?: startUtc
                         customStartMillis = DateMath.startOfDay(startUtc + 43_200_000L)
                         customEndMillis = DateMath.startOfDay(endUtc + 43_200_000L)
@@ -253,7 +259,8 @@ fun TransactionsScreen(
                 }
             },
             dismissButton = {
-                TextButton(
+                OutlinedButton(
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
                     onClick = {
                         showDateRangeDialog = false
                         if (dateFilter == TxDateFilter.CUSTOM && (customStartMillis == null || customEndMillis == null)) {
@@ -286,6 +293,7 @@ fun TransactionsScreen(
         val tx = pendingDelete!!
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Eliminar movimiento") },
             text = {
                 val msg = when {
@@ -299,15 +307,21 @@ fun TransactionsScreen(
                 Text(msg)
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onDeleteTransaction(tx.id)
-                    pendingDelete = null
-                }) {
+                OutlinedButton(
+                    onClick = {
+                        onDeleteTransaction(tx.id)
+                        pendingDelete = null
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                ) {
                     Text("Eliminar", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+                OutlinedButton(
+                    onClick = { pendingDelete = null },
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                ) { Text("Cancelar") }
             },
         )
     }
@@ -324,6 +338,14 @@ fun TransactionsScreen(
                     selected = viewMode == mode,
                     onClick = { onViewModeChange(mode) },
                     shape = SegmentedButtonDefaults.itemShape(idx, TransactionsViewMode.entries.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = financeColors.raisedSurface,
+                        activeContentColor = MaterialTheme.colorScheme.onSurface,
+                        activeBorderColor = MaterialTheme.colorScheme.primary,
+                        inactiveContainerColor = MaterialTheme.colorScheme.surface,
+                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        inactiveBorderColor = financeColors.interactiveBorder,
+                    ),
                     icon = {
                         Icon(
                             imageVector = if (mode == TransactionsViewMode.CALENDAR) Icons.Rounded.CalendarMonth
@@ -387,10 +409,13 @@ fun TransactionsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(TxTypeFilter.entries) { item ->
+                                val isSelected = typeFilter == item
                                 FilterChip(
-                                    selected = typeFilter == item,
+                                    selected = isSelected,
                                     onClick = { typeFilter = item },
                                     label = { Text(item.labelEs) },
+                                    colors = financeFilterChipColors(),
+                                    border = financeFilterChipBorder(isSelected),
                                 )
                             }
                         }
@@ -398,8 +423,9 @@ fun TransactionsScreen(
                         // Date Filter Chips
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(TxDateFilter.entries) { item ->
+                                val isSelected = dateFilter == item
                                 FilterChip(
-                                    selected = dateFilter == item,
+                                    selected = isSelected,
                                     onClick = {
                                         if (item == TxDateFilter.CUSTOM) {
                                             showDateRangeDialog = true
@@ -425,6 +451,8 @@ fun TransactionsScreen(
                                         else -> null
                                     },
                                     label = { Text(item.labelEs) },
+                                    colors = financeFilterChipColors(),
+                                    border = financeFilterChipBorder(isSelected),
                                     modifier = Modifier.testTag("tx_date_filter_${item.name.lowercase()}"),
                                 )
                             }
@@ -435,7 +463,7 @@ fun TransactionsScreen(
                             Surface(
                                 color = MaterialTheme.colorScheme.surface,
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("tx_month_navigator"),
@@ -443,11 +471,13 @@ fun TransactionsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    IconButton(
+                                    BorderedIconButton(
+                                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                        contentDescription = "Mes anterior",
                                         onClick = {
                                             val c = Calendar.getInstance().apply {
                                                 set(Calendar.YEAR, filterYear)
@@ -458,14 +488,10 @@ fun TransactionsScreen(
                                             filterYear = c.get(Calendar.YEAR)
                                             filterMonth = c.get(Calendar.MONTH)
                                         },
+                                        buttonSize = 36.dp,
+                                        iconSize = 20.dp,
                                         modifier = Modifier.testTag("tx_month_prev"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                            contentDescription = "Mes anterior",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
+                                    )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -477,8 +503,9 @@ fun TransactionsScreen(
                                         )
                                         if (!isCurrentMonth) {
                                             Surface(
-                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                color = financeColors.raisedSurface,
                                                 shape = RoundedCornerShape(999.dp),
+                                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(999.dp))
                                                     .clickable {
@@ -491,13 +518,15 @@ fun TransactionsScreen(
                                                     text = "Actual",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                                 )
                                             }
                                         }
                                     }
-                                    IconButton(
+                                    BorderedIconButton(
+                                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = "Mes siguiente",
                                         onClick = {
                                             val c = Calendar.getInstance().apply {
                                                 set(Calendar.YEAR, filterYear)
@@ -508,21 +537,17 @@ fun TransactionsScreen(
                                             filterYear = c.get(Calendar.YEAR)
                                             filterMonth = c.get(Calendar.MONTH)
                                         },
+                                        buttonSize = 36.dp,
+                                        iconSize = 20.dp,
                                         modifier = Modifier.testTag("tx_month_next"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                            contentDescription = "Mes siguiente",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
+                                    )
                                 }
                             }
                         } else if (dateFilter == TxDateFilter.CUSTOM && activeDateLabel != null) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surface,
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
@@ -532,7 +557,7 @@ fun TransactionsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                                        .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
@@ -555,27 +580,30 @@ fun TransactionsScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        TextButton(
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        OutlinedButton(
                                             onClick = { showDateRangeDialog = true },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(34.dp),
                                         ) {
                                             Text("Cambiar", style = MaterialTheme.typography.labelMedium)
                                         }
-                                        IconButton(
+                                        BorderedIconButton(
+                                            icon = Icons.Rounded.Close,
+                                            contentDescription = "Quitar rango de fechas",
                                             onClick = {
                                                 dateFilter = TxDateFilter.ALL
                                                 customStartMillis = null
                                                 customEndMillis = null
                                             },
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "Quitar rango de fechas",
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
+                                            buttonSize = 34.dp,
+                                            iconSize = 17.dp,
+                                        )
                                     }
                                 }
                             }
@@ -626,7 +654,7 @@ fun TransactionsScreen(
                                             text = FinanceFormatters.currency(filteredIncome, state.hideBalances),
                                             style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
                                             fontWeight = FontWeight.Bold,
-                                            color = financeColors.income,
+                                            color = if (filteredIncome > 0.004) financeColors.income else financeColors.neutral,
                                         )
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
@@ -639,7 +667,7 @@ fun TransactionsScreen(
                                             text = FinanceFormatters.currency(filteredExpense, state.hideBalances),
                                             style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
                                             fontWeight = FontWeight.Bold,
-                                            color = financeColors.expense,
+                                            color = if (filteredExpense > 0.004) financeColors.expense else financeColors.neutral,
                                         )
                                     }
                                 }
@@ -702,27 +730,28 @@ fun TransactionsScreen(
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
                             shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.medium)
                                 .clickable { onTransactionClick(tx) },
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+                                modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(42.dp)
                                         .clip(CircleShape)
-                                        .background(catColor.copy(alpha = 0.14f)),
+                                        .background(financeColors.elevatedSurface)
+                                        .border(1.dp, financeColors.subtleBorder, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = categoryIconByName(tx.categoryLabel, catMeta?.iconKey),
                                         contentDescription = null,
-                                        tint = catColor,
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -743,8 +772,8 @@ fun TransactionsScreen(
                                         if (tx.installmentPlanId != null) {
                                             PillBadge(
                                                 text = "MSI",
-                                                containerColor = financeColors.warningContainer,
-                                                contentColor = financeColors.warning,
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
                                             )
                                         }
                                     }
@@ -779,31 +808,25 @@ fun TransactionsScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = amountColor,
                                     )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        BorderedIconButton(
+                                            icon = Icons.Rounded.Edit,
+                                            contentDescription = "Editar movimiento",
                                             onClick = { onEditTransaction(tx) },
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .testTag("tx_edit_${tx.id}"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Edit,
-                                                contentDescription = "Editar movimiento",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                        IconButton(
+                                            buttonSize = 32.dp,
+                                            iconSize = 16.dp,
+                                            modifier = Modifier.testTag("tx_edit_${tx.id}"),
+                                        )
+                                        BorderedIconButton(
+                                            icon = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "Eliminar movimiento",
                                             onClick = { pendingDelete = tx },
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Eliminar movimiento",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
+                                            buttonSize = 32.dp,
+                                            iconSize = 16.dp,
+                                        )
                                     }
                                 }
                             }
