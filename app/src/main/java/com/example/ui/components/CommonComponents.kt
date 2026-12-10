@@ -212,6 +212,8 @@ fun GestureSafeModalBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    customKeyboardOpen: Boolean = false,
+    onCloseCustomKeyboard: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val outerDensity = LocalDensity.current
@@ -233,7 +235,7 @@ fun GestureSafeModalBottomSheet(
         }
     }
 
-    val blockBackDismiss = isImeVisible || imeCooldownActive
+    val blockBackDismiss = isImeVisible || imeCooldownActive || customKeyboardOpen
     val outerKeyboardController = LocalSoftwareKeyboardController.current
 
     ModalBottomSheet(
@@ -266,8 +268,12 @@ fun GestureSafeModalBottomSheet(
         }
 
         BackHandler(enabled = blockBackDismiss) {
-            sheetKeyboardController?.hide()
-            sheetFocusManager.clearFocus(force = true)
+            if (customKeyboardOpen && onCloseCustomKeyboard != null) {
+                onCloseCustomKeyboard()
+            } else {
+                sheetKeyboardController?.hide()
+                sheetFocusManager.clearFocus(force = true)
+            }
         }
 
         content()

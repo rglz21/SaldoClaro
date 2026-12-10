@@ -1,5 +1,10 @@
 package com.example.ui.sheets
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -55,11 +61,14 @@ import com.example.data.model.InstallmentPlanEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.ui.components.AccountPickerField
+import com.example.ui.components.CalculatorAmountField
+import com.example.ui.components.FinanceCalculatorKeypad
 import com.example.ui.components.FinanceComboBox
 import com.example.ui.components.GestureSafeModalBottomSheet
 import com.example.ui.components.categoryIconByName
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
+import com.example.util.AmountCalculatorEngine
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 import java.util.Locale
@@ -183,11 +192,17 @@ fun AddTransactionSheet(
             }
         )
     }
-    var amountText by remember(editingTransaction?.id) {
+    var amountExpression by remember(editingTransaction?.id) {
         mutableStateOf(
-            editingTransaction?.let { String.format(Locale.US, "%.2f", it.amount) }.orEmpty()
+            editingTransaction?.let {
+                AmountCalculatorEngine.normalizeInitialAmount(String.format(Locale.US, "%.2f", it.amount))
+            }.orEmpty()
         )
     }
+    val amountEvaluation = remember(amountExpression) {
+        AmountCalculatorEngine.evaluate(amountExpression)
+    }
+    var showCalculator by remember(editingTransaction?.id) { mutableStateOf(!isEditing) }
     var note by remember(editingTransaction?.id) { mutableStateOf(editingTransaction?.note.orEmpty()) }
     var selectedDateMillis by remember(editingTransaction?.id, initialDateMillis) {
         mutableLongStateOf(editingTransaction?.dateMillis ?: initialDateMillis ?: System.currentTimeMillis())
@@ -291,19 +306,38 @@ fun AddTransactionSheet(
         }
     }
 
+    val canShowCalculator = accounts.isNotEmpty() && !(mode == MovementSheetMode.MSI && creditCards.isEmpty())
+    val amountAccentColor = when (mode) {
+        MovementSheetMode.INCOME -> financeColors.income
+        MovementSheetMode.TRANSFER -> financeColors.transfer
+        MovementSheetMode.EXPENSE, MovementSheetMode.MSI -> financeColors.expense
+    }
+
     GestureSafeModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        customKeyboardOpen = showCalculator && canShowCalculator,
+        onCloseCustomKeyboard = {
+            if (AmountCalculatorEngine.hasPendingOperation(amountExpression)) {
+                amountExpression = AmountCalculatorEngine.commitEquals(amountExpression)
+            }
+            showCalculator = false
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
                 .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             Text(
                 text = if (isEditing) "Editar movimiento" else "Registrar movimiento",
                 style = MaterialTheme.typography.headlineSmall,
@@ -408,20 +442,16 @@ fun AddTransactionSheet(
                 return@Column
             }
 
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { amountText = sanitizeDecimal(it); errorMessage = null },
-                label = {
-                    Text(
-                        if (mode == MovementSheetMode.MSI) "Monto total de la compra ($)" else "Monto ($)"
-                    )
+            CalculatorAmountField(
+                label = if (mode == MovementSheetMode.MSI) "Monto total de la compra ($)" else "Monto ($)",
+                expression = amountExpression,
+                isCalculatorOpen = showCalculator && canShowCalculator,
+                amountAccentColor = amountAccentColor,
+                onOpenCalculator = {
+                    showCalculator = true
+                    errorMessage = null
                 },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("tx_amount_input"),
+                testTag = "tx_amount_input",
             )
 
             OutlinedTextField(
@@ -442,6 +472,7 @@ fun AddTransactionSheet(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) showCalculator = false }
                     .testTag("tx_title_input"),
             )
 
@@ -516,10 +547,12 @@ fun AddTransactionSheet(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { if (it.isFocused) showCalculator = false },
                     )
                 }
-                val totalAmt = amountText.toDoubleOrNull() ?: 0.0
+                val totalAmt = amountEvaluation.value?.toDouble() ?: 0.0
                 val months = if (selectedMsiPreset.months > 0) selectedMsiPreset.months else (customMsiMonthsText.toIntOrNull() ?: 0)
                 if (totalAmt > 0.0 && months >= 2) {
                     Surface(
@@ -603,7 +636,10 @@ fun AddTransactionSheet(
                         label = if (isCustomDate) FinanceFormatters.shortDate(selectedDateMillis) else "Otra fecha",
                         selected = isCustomDate,
                         showCalendarIcon = !isCustomDate,
-                        onClick = { showDatePicker = true },
+                        onClick = {
+                            showCalculator = false
+                            showDatePicker = true
+                        },
                         modifier = Modifier
                             .weight(1.35f)
                             .testTag("tx_date_custom"),
@@ -618,7 +654,9 @@ fun AddTransactionSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) showCalculator = false },
             )
 
             if (errorMessage != null) {
@@ -647,7 +685,11 @@ fun AddTransactionSheet(
                 }
                 Button(
                     onClick = {
-                        val amount = amountText.toDoubleOrNull() ?: 0.0
+                        if (amountEvaluation.errorMessage != null) {
+                            errorMessage = amountEvaluation.errorMessage
+                            return@Button
+                        }
+                        val amount = amountEvaluation.value?.toDouble() ?: 0.0
                         if (amount <= 0.0) {
                             errorMessage = "Ingresa un monto válido mayor a 0."
                             return@Button
@@ -755,7 +797,24 @@ fun AddTransactionSheet(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
+            }
+
+            AnimatedVisibility(
+                visible = showCalculator && canShowCalculator,
+                enter = expandVertically(expandFrom = androidx.compose.ui.Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = androidx.compose.ui.Alignment.Bottom) + fadeOut(),
+            ) {
+                FinanceCalculatorKeypad(
+                    expression = amountExpression,
+                    amountAccentColor = amountAccentColor,
+                    onExpressionChange = { next ->
+                        amountExpression = next
+                        errorMessage = null
+                    },
+                    onDone = { showCalculator = false },
+                )
+            }
         }
     }
 }

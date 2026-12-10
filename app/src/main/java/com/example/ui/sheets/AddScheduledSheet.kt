@@ -1,5 +1,10 @@
 package com.example.ui.sheets
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,9 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
@@ -53,10 +58,13 @@ import com.example.data.model.RecurrenceFrequency
 import com.example.data.model.RecurringKind
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.ui.components.AccountPickerField
+import com.example.ui.components.CalculatorAmountField
+import com.example.ui.components.FinanceCalculatorKeypad
 import com.example.ui.components.FinanceComboBox
 import com.example.ui.components.GestureSafeModalBottomSheet
 import com.example.ui.components.categoryIconByName
 import com.example.ui.theme.LocalFinanceColors
+import com.example.util.AmountCalculatorEngine
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 
@@ -95,12 +103,19 @@ fun AddScheduledSheet(
     }
 
     var name by remember { mutableStateOf(editingPayment?.name.orEmpty()) }
-    var amountText by remember {
+    var amountExpression by remember {
         mutableStateOf(
-            if (editingPayment != null) editingPayment.amount.toBigDecimal().stripTrailingZeros().toPlainString()
-            else ""
+            if (editingPayment != null) {
+                AmountCalculatorEngine.normalizeInitialAmount(
+                    editingPayment.amount.toBigDecimal().stripTrailingZeros().toPlainString()
+                )
+            } else ""
         )
     }
+    val amountEvaluation = remember(amountExpression) {
+        AmountCalculatorEngine.evaluate(amountExpression)
+    }
+    var showCalculator by remember { mutableStateOf(false) }
     var selectedAccountId by remember {
         mutableStateOf(
             editingPayment?.accountId?.takeIf { id -> eligibleAccounts.any { it.id == id } }
@@ -175,19 +190,34 @@ fun AddScheduledSheet(
         }
     }
 
+    val canShowCalculator = eligibleAccounts.isNotEmpty()
+    val amountAccentColor = if (kind.isIncome) financeColors.income else financeColors.expense
+
     GestureSafeModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        customKeyboardOpen = showCalculator && canShowCalculator,
+        onCloseCustomKeyboard = {
+            if (AmountCalculatorEngine.hasPendingOperation(amountExpression)) {
+                amountExpression = AmountCalculatorEngine.commitEquals(amountExpression)
+            }
+            showCalculator = false
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
                 .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             Text(
                 text = when {
                     editingPayment != null && kind.isOneTime -> "Editar pago único"
@@ -309,27 +339,24 @@ fun AddScheduledSheet(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) showCalculator = false }
                     .testTag("scheduled_name_input"),
             )
 
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { amountText = sanitizeDecimal(it); errorMessage = null },
-                label = {
-                    Text(
-                        when {
-                            kind.isIncome -> "Monto por ingreso ($)"
-                            kind.isOneTime -> "Monto a pagar ($)"
-                            else -> "Monto por cobro ($)"
-                        }
-                    )
+            CalculatorAmountField(
+                label = when {
+                    kind.isIncome -> "Monto por ingreso ($)"
+                    kind.isOneTime -> "Monto a pagar ($)"
+                    else -> "Monto por cobro ($)"
                 },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("scheduled_amount_input"),
+                expression = amountExpression,
+                isCalculatorOpen = showCalculator && canShowCalculator,
+                amountAccentColor = amountAccentColor,
+                onOpenCalculator = {
+                    showCalculator = true
+                    errorMessage = null
+                },
+                testTag = "scheduled_amount_input",
             )
 
             AccountPickerField(
@@ -426,7 +453,10 @@ fun AddScheduledSheet(
                         )
                     }
                     OutlinedButton(
-                        onClick = { showDatePicker = true },
+                        onClick = {
+                            showCalculator = false
+                            showDatePicker = true
+                        },
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, financeColors.activeBorder),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -446,7 +476,9 @@ fun AddScheduledSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) showCalculator = false },
             )
 
             if (errorMessage != null) {
@@ -476,7 +508,11 @@ fun AddScheduledSheet(
                 Button(
                     onClick = {
                         val trimmed = name.trim()
-                        val amount = amountText.toDoubleOrNull() ?: 0.0
+                        if (amountEvaluation.errorMessage != null) {
+                            errorMessage = amountEvaluation.errorMessage
+                            return@Button
+                        }
+                        val amount = amountEvaluation.value?.toDouble() ?: 0.0
                         val accountId = selectedAccountId
                         if (trimmed.isEmpty()) {
                             errorMessage = "Ingresa un nombre."
@@ -524,7 +560,24 @@ fun AddScheduledSheet(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
+            }
+
+            AnimatedVisibility(
+                visible = showCalculator && canShowCalculator,
+                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+            ) {
+                FinanceCalculatorKeypad(
+                    expression = amountExpression,
+                    amountAccentColor = amountAccentColor,
+                    onExpressionChange = { next ->
+                        amountExpression = next
+                        errorMessage = null
+                    },
+                    onDone = { showCalculator = false },
+                )
+            }
         }
     }
 }
