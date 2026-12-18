@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -92,6 +93,7 @@ fun AccountDetailSheet(
     onTransferOrPay: () -> Unit,
     onAddMovement: () -> Unit,
     onTransactionClick: (TransactionEntity) -> Unit,
+    onViewPeriodHistory: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val financeColors = LocalFinanceColors.current
@@ -528,6 +530,23 @@ fun AccountDetailSheet(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            OutlinedButton(
+                                onClick = onViewPeriodHistory,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = financeColors.elevatedSurface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("credit_cycle_history_button"),
+                            ) {
+                                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Ver histórico de periodos (últimos 10)")
                             }
                         }
                     }

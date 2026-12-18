@@ -17,7 +17,30 @@ data class BillingCycleRange(
     val endInclusiveMillis: Long,
     val endExclusiveMillis: Long,
     val labelEs: String,
+    val yearLabel: String = "",
 )
+
+/**
+ * Summary of a single billing cycle (current or historical) for a credit card.
+ */
+data class CreditCardPeriodHistoryItem(
+    val cycleRange: BillingCycleRange,
+    val isCurrentPeriod: Boolean,
+    val regularExpenses: Double,
+    val msiInstallments: Double,
+    val billedAmount: Double,
+    val paidAmount: Double,
+    val movementCount: Int,
+) {
+    val netPending: Double
+        get() = max(0.0, billedAmount - paidAmount)
+
+    val isFullyPaid: Boolean
+        get() = billedAmount > 0.004 && paidAmount >= billedAmount - 0.004
+
+    val hasActivity: Boolean
+        get() = billedAmount > 0.004 || paidAmount > 0.004 || movementCount > 0
+}
 
 /**
  * Full real-time metrics for a credit card's active billing cycle, available credit,
@@ -87,12 +110,117 @@ object CreditCardCycleCalculator {
 
         val startLabel = formatDayShortMonth(cycleStart)
         val endLabel = formatDayShortMonth(cycleEnd)
+        val startYear = cycleStart.get(Calendar.YEAR)
+        val endYear = cycleEnd.get(Calendar.YEAR)
+        val yearLabel = if (startYear == endYear) "$endYear" else "$startYear–$endYear"
         return BillingCycleRange(
             startMillis = cycleStart.timeInMillis,
             endInclusiveMillis = cycleEnd.timeInMillis,
             endExclusiveMillis = cycleEndExclusive.timeInMillis,
             labelEs = "$startLabel – $endLabel",
+            yearLabel = yearLabel,
         )
+    }
+
+    /**
+     * Generates the billing history for the last [limit] billing cycles (default 10),
+     * ordered from the current/most recent cycle backwards in time.
+     * Each period includes total billed (regular expenses + applicable MSI monthly quotas)
+     * and total paid (transfers/refunds credited to the card during that cycle).
+     */
+    fun calculatePeriodHistory(
+        card: AccountEntity,
+        transactions: List<TransactionEntity>,
+        allInstallmentPlans: List<InstallmentPlanEntity>,
+        limit: Int = 10,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): List<CreditCardPeriodHistoryItem> {
+        val safeLimit = limit.coerceIn(1, 24)
+        val clampedDay = card.cutoffDay.coerceIn(1, 31)
+        val currentCycle = currentBillingCycle(clampedDay, nowMillis)
+        val currentEndCal = calendarStartOfDay(currentCycle.endInclusiveMillis)
+        val anchorEndYear = currentEndCal.get(Calendar.YEAR)
+        val anchorEndMonth = currentEndCal.get(Calendar.MONTH)
+
+        val cardPlans = allInstallmentPlans.filter { it.creditCardAccountId == card.id }
+        val planStartYearMonths = cardPlans.associate { plan ->
+            val startCycle = currentBillingCycle(clampedDay, plan.startDateMillis)
+            val startEndCal = calendarStartOfDay(startCycle.endInclusiveMillis)
+            plan.id to (startEndCal.get(Calendar.YEAR) * 12 + startEndCal.get(Calendar.MONTH))
+        }
+
+        return (0 until safeLimit).map { offset ->
+            val cycleEnd = calendarForMonthDayOffset(anchorEndYear, anchorEndMonth, -offset, clampedDay)
+            val previousCutoff = calendarForMonthDayOffset(anchorEndYear, anchorEndMonth, -offset - 1, clampedDay)
+            val cycleStart = (previousCutoff.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val cycleEndExclusive = (cycleEnd.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+
+            val startYear = cycleStart.get(Calendar.YEAR)
+            val endYear = cycleEnd.get(Calendar.YEAR)
+            val range = BillingCycleRange(
+                startMillis = cycleStart.timeInMillis,
+                endInclusiveMillis = cycleEnd.timeInMillis,
+                endExclusiveMillis = cycleEndExclusive.timeInMillis,
+                labelEs = "${formatDayShortMonth(cycleStart)} – ${formatDayShortMonth(cycleEnd)}",
+                yearLabel = if (startYear == endYear) "$endYear" else "$startYear–$endYear",
+            )
+
+            val periodTxs = transactions.filter { tx ->
+                tx.dateMillis >= range.startMillis && tx.dateMillis < range.endExclusiveMillis
+            }
+
+            var regularExpenses = 0.0
+            var paidAmount = 0.0
+            var movementCount = 0
+
+            periodTxs.forEach { tx ->
+                val isRegularCardExpense =
+                    tx.accountId == card.id &&
+                        tx.transactionType == TransactionType.EXPENSE &&
+                        tx.installmentPlanId == null
+                val isCardPayment =
+                    (tx.transactionType == TransactionType.TRANSFER && tx.destinationAccountId == card.id) ||
+                        (tx.transactionType == TransactionType.INCOME && tx.accountId == card.id)
+
+                if (isRegularCardExpense) {
+                    regularExpenses += tx.amount
+                    movementCount++
+                } else if (isCardPayment) {
+                    paidAmount += tx.amount
+                    movementCount++
+                }
+            }
+
+            // Sum MSI monthly installments that fall into this billing cycle
+            val periodEndYearMonth = cycleEnd.get(Calendar.YEAR) * 12 + cycleEnd.get(Calendar.MONTH)
+            var msiInstallments = 0.0
+            cardPlans.forEach { plan ->
+                val planStartYm = planStartYearMonths[plan.id] ?: return@forEach
+                val monthIndex = periodEndYearMonth - planStartYm
+                if (monthIndex in 0 until plan.totalMonths) {
+                    val quota = if (monthIndex == plan.totalMonths - 1) {
+                        max(0.0, plan.totalAmount - plan.monthlyAmount * (plan.totalMonths - 1))
+                    } else {
+                        plan.monthlyAmount
+                    }
+                    msiInstallments += quota
+                }
+            }
+
+            CreditCardPeriodHistoryItem(
+                cycleRange = range,
+                isCurrentPeriod = offset == 0,
+                regularExpenses = regularExpenses,
+                msiInstallments = msiInstallments,
+                billedAmount = regularExpenses + msiInstallments,
+                paidAmount = paidAmount,
+                movementCount = movementCount,
+            )
+        }
     }
 
     /**

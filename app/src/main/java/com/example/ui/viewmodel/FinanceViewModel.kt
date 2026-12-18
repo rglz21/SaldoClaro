@@ -21,6 +21,7 @@ import com.example.data.repository.FinanceRepository
 import com.example.notifications.PaymentNotificationManager
 import com.example.util.BillingCycleRange
 import com.example.util.CreditCardCycleCalculator
+import com.example.util.CreditCardPeriodHistoryItem
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 import com.example.util.NextDateInfo
@@ -54,6 +55,7 @@ data class CreditCardSummary(
     val periodAmountDue: Double,
     val linkedBackupAccount: AccountEntity?,
     val liquidityDifference: Double?,
+    val periodHistory: List<CreditCardPeriodHistoryItem> = emptyList(),
 ) {
     val hasSufficientLiquidity: Boolean
         get() = (liquidityDifference ?: 0.0) >= -0.004
@@ -790,6 +792,12 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 transactions = transactions,
                 allInstallmentPlans = plans,
             )
+            val history = CreditCardCycleCalculator.calculatePeriodHistory(
+                card = card,
+                transactions = transactions,
+                allInstallmentPlans = plans,
+                limit = 10,
+            )
             CreditCardSummary(
                 card = card,
                 nextCutoff = DateMath.nextOccurrenceOfDayOfMonth(card.cutoffDay),
@@ -808,6 +816,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 periodAmountDue = metrics.periodAmountDue,
                 linkedBackupAccount = metrics.linkedBackupAccount,
                 liquidityDifference = metrics.liquidityDifference,
+                periodHistory = history,
             )
         }
 

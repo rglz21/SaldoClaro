@@ -105,6 +105,7 @@ import com.example.ui.sheets.AnalyticsCategoryDetailSheet
 import com.example.ui.sheets.AnalyticsKpiDetailSheet
 import com.example.ui.sheets.AnalyticsKpiKind
 import com.example.ui.sheets.BackupDataSheet
+import com.example.ui.sheets.CreditCardPeriodHistorySheet
 import com.example.ui.sheets.MovementSheetMode
 import com.example.ui.sheets.NotificationSettingsSheet
 import com.example.ui.sheets.ScheduledDetailSheet
@@ -210,6 +211,7 @@ fun SaldoClaroApp(
 
     // Drill-down Detail Sheets
     var detailAccountId by remember { mutableStateOf<Long?>(null) }
+    var detailCreditHistoryCardId by remember { mutableStateOf<Long?>(null) }
     var detailTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var detailScheduledId by remember { mutableStateOf<Long?>(null) }
     var detailKpiKind by remember { mutableStateOf<AnalyticsKpiKind?>(null) }
@@ -681,9 +683,25 @@ fun SaldoClaroApp(
                 onTransactionClick = { tx ->
                     detailTransaction = tx
                 },
+                onViewPeriodHistory = {
+                    detailCreditHistoryCardId = account.id
+                },
             )
         } else {
             detailAccountId = null
+        }
+    }
+
+    detailCreditHistoryCardId?.let { cardId ->
+        val ccSummary = state.creditCardSummaries.firstOrNull { it.card.id == cardId }
+        if (ccSummary != null) {
+            CreditCardPeriodHistorySheet(
+                summary = ccSummary,
+                hideBalances = state.hideBalances,
+                onDismiss = { detailCreditHistoryCardId = null },
+            )
+        } else {
+            detailCreditHistoryCardId = null
         }
     }
 

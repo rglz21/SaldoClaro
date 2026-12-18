@@ -277,4 +277,115 @@ class CreditCardCycleCalculatorTest {
         assertEquals(200.0, metrics.periodAmountDue, 0.001)
         assertEquals(800.0, metrics.availableCredit, 0.001)
     }
+
+    @Test
+    fun periodHistory_returnsTenPeriodsWithBilledAndPaidTotals() {
+        // Reference date: Dec 17, 2026 with cutoffDay = 15 -> current cycle: 16 Dic – 15 Ene (2026–2027)
+        val now = dateMillis(2026, Calendar.DECEMBER, 17)
+        val card = AccountEntity(
+            id = 2L,
+            name = "Visa",
+            type = AccountType.CREDIT.name,
+            balance = 250.0,
+            creditLimit = 1000.0,
+            cutoffDay = 15,
+        )
+        val msiPlan = InstallmentPlanEntity(
+            id = 200L,
+            creditCardAccountId = card.id,
+            description = "TV 3 MSI",
+            totalAmount = 300.0,
+            totalMonths = 3,
+            paidMonths = 1,
+            monthlyAmount = 100.0,
+            // Started Nov 20, 2026 -> falls in cycle 16 Nov – 15 Dic (offset 1), so quotas fall in Nov-Dic, Dic-Ene, Ene-Feb
+            startDateMillis = dateMillis(2026, Calendar.NOVEMBER, 20),
+        )
+        val txs = listOf(
+            // Current period (16 Dic – 15 Ene): $150 regular expense + $50 partial payment
+            TransactionEntity(
+                id = 1L,
+                title = "Cena",
+                amount = 150.0,
+                type = TransactionType.EXPENSE.name,
+                category = "Comida",
+                accountId = card.id,
+                dateMillis = dateMillis(2026, Calendar.DECEMBER, 16),
+            ),
+            TransactionEntity(
+                id = 2L,
+                title = "Abono",
+                amount = 50.0,
+                type = TransactionType.TRANSFER.name,
+                category = "Pago",
+                accountId = 1L,
+                destinationAccountId = card.id,
+                dateMillis = dateMillis(2026, Calendar.DECEMBER, 17),
+            ),
+            // Previous period (16 Nov – 15 Dic): $200 regular expense + $300 MSI purchase (excluded from regular, $100 quota added) + $300 full payment
+            TransactionEntity(
+                id = 3L,
+                title = "Ropa",
+                amount = 200.0,
+                type = TransactionType.EXPENSE.name,
+                category = "Compras",
+                accountId = card.id,
+                dateMillis = dateMillis(2026, Calendar.NOVEMBER, 25),
+            ),
+            TransactionEntity(
+                id = 4L,
+                title = "TV 3 MSI",
+                amount = 300.0,
+                type = TransactionType.EXPENSE.name,
+                category = "Compras",
+                accountId = card.id,
+                dateMillis = dateMillis(2026, Calendar.NOVEMBER, 20),
+                installmentPlanId = msiPlan.id,
+            ),
+            TransactionEntity(
+                id = 5L,
+                title = "Pago periodo Nov-Dic",
+                amount = 300.0,
+                type = TransactionType.TRANSFER.name,
+                category = "Pago",
+                accountId = 1L,
+                destinationAccountId = card.id,
+                dateMillis = dateMillis(2026, Calendar.DECEMBER, 5),
+            ),
+        )
+
+        val history = CreditCardCycleCalculator.calculatePeriodHistory(
+            card = card,
+            transactions = txs,
+            allInstallmentPlans = listOf(msiPlan),
+            limit = 10,
+            nowMillis = now,
+        )
+
+        assertEquals(10, history.size)
+
+        // Period 0 (current): 16 Dic – 15 Ene -> $150 regular + $100 MSI = $250 billed, $50 paid
+        assertTrue(history[0].isCurrentPeriod)
+        assertEquals("16 Dic – 15 Ene", history[0].cycleRange.labelEs)
+        assertEquals("2026–2027", history[0].cycleRange.yearLabel)
+        assertEquals(150.0, history[0].regularExpenses, 0.001)
+        assertEquals(100.0, history[0].msiInstallments, 0.001)
+        assertEquals(250.0, history[0].billedAmount, 0.001)
+        assertEquals(50.0, history[0].paidAmount, 0.001)
+
+        // Period 1 (previous): 16 Nov – 15 Dic -> $200 regular + $100 MSI = $300 billed, $300 paid -> fully paid
+        assertFalse(history[1].isCurrentPeriod)
+        assertEquals("16 Nov – 15 Dic", history[1].cycleRange.labelEs)
+        assertEquals(200.0, history[1].regularExpenses, 0.001)
+        assertEquals(100.0, history[1].msiInstallments, 0.001)
+        assertEquals(300.0, history[1].billedAmount, 0.001)
+        assertEquals(300.0, history[1].paidAmount, 0.001)
+        assertTrue(history[1].isFullyPaid)
+
+        // Period 2 (16 Oct – 15 Nov): before MSI started -> $0 billed, $0 paid
+        assertEquals("16 Oct – 15 Nov", history[2].cycleRange.labelEs)
+        assertEquals(0.0, history[2].billedAmount, 0.001)
+        assertEquals(0.0, history[2].paidAmount, 0.001)
+        assertFalse(history[2].hasActivity)
+    }
 }
