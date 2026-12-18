@@ -21,22 +21,50 @@ data class BillingCycleRange(
 )
 
 /**
- * Summary of a single billing cycle (current or historical) for a credit card.
+ * Represents an MSI monthly installment charge falling within a specific billing period.
+ */
+data class CreditCardPeriodMsiCharge(
+    val planId: Long,
+    val description: String,
+    val installmentNumber: Int,
+    val totalMonths: Int,
+    val amount: Double,
+    val purchaseDateMillis: Long,
+)
+
+/**
+ * Summary of a single billing cycle (current or historical) for a credit card,
+ * including its exact payment due date, payment attribution up to that deadline,
+ * and the list of transactions belonging to that period.
  */
 data class CreditCardPeriodHistoryItem(
     val cycleRange: BillingCycleRange,
+    val paymentDueDateMillis: Long,
+    val paymentDueDateLabelEs: String,
     val isCurrentPeriod: Boolean,
+    val isPastDueDate: Boolean,
     val regularExpenses: Double,
     val msiInstallments: Double,
     val billedAmount: Double,
     val paidAmount: Double,
-    val movementCount: Int,
+    val regularExpenseTransactions: List<TransactionEntity> = emptyList(),
+    val msiCharges: List<CreditCardPeriodMsiCharge> = emptyList(),
+    val paymentTransactions: List<TransactionEntity> = emptyList(),
 ) {
+    val movementCount: Int
+        get() = regularExpenseTransactions.size + msiCharges.size + paymentTransactions.size
+
     val netPending: Double
         get() = max(0.0, billedAmount - paidAmount)
 
     val isFullyPaid: Boolean
         get() = billedAmount > 0.004 && paidAmount >= billedAmount - 0.004
+
+    val isPartiallyPaid: Boolean
+        get() = billedAmount > 0.004 && paidAmount > 0.004 && paidAmount < billedAmount - 0.004
+
+    val isUnpaid: Boolean
+        get() = billedAmount > 0.004 && paidAmount <= 0.004
 
     val hasActivity: Boolean
         get() = billedAmount > 0.004 || paidAmount > 0.004 || movementCount > 0
@@ -125,8 +153,15 @@ object CreditCardCycleCalculator {
     /**
      * Generates the billing history for the last [limit] billing cycles (default 10),
      * ordered from the current/most recent cycle backwards in time.
-     * Each period includes total billed (regular expenses + applicable MSI monthly quotas)
-     * and total paid (transfers/refunds credited to the card during that cycle).
+     *
+     * Payment status rule:
+     * - Each cycle [start, cutoff] has a payment deadline at the first occurrence of
+     *   [card.paymentDueDay] strictly after the cycle's cutoff date (e.g., consumption
+     *   25 Oct – 24 Nov with paymentDueDay = 3 has payment deadline 3 Dic).
+     * - Payments made on or before that payment deadline count toward paying that period
+     *   (marked Pagado, Pago parcial, or No pagado / Por pagar).
+     * - Payments made strictly after the payment deadline do not retroactively mark the
+     *   past period as paid on time; they are attributed to the following period window.
      */
     fun calculatePeriodHistory(
         card: AccountEntity,
@@ -136,26 +171,55 @@ object CreditCardCycleCalculator {
         nowMillis: Long = System.currentTimeMillis(),
     ): List<CreditCardPeriodHistoryItem> {
         val safeLimit = limit.coerceIn(1, 24)
-        val clampedDay = card.cutoffDay.coerceIn(1, 31)
-        val currentCycle = currentBillingCycle(clampedDay, nowMillis)
+        val clampedCutoff = card.cutoffDay.coerceIn(1, 31)
+        val clampedDueDay = card.paymentDueDay.coerceIn(1, 31)
+        val todayStartMillis = calendarStartOfDay(nowMillis).timeInMillis
+
+        val currentCycle = currentBillingCycle(clampedCutoff, nowMillis)
         val currentEndCal = calendarStartOfDay(currentCycle.endInclusiveMillis)
         val anchorEndYear = currentEndCal.get(Calendar.YEAR)
         val anchorEndMonth = currentEndCal.get(Calendar.MONTH)
 
         val cardPlans = allInstallmentPlans.filter { it.creditCardAccountId == card.id }
         val planStartYearMonths = cardPlans.associate { plan ->
-            val startCycle = currentBillingCycle(clampedDay, plan.startDateMillis)
+            val startCycle = currentBillingCycle(clampedCutoff, plan.startDateMillis)
             val startEndCal = calendarStartOfDay(startCycle.endInclusiveMillis)
             plan.id to (startEndCal.get(Calendar.YEAR) * 12 + startEndCal.get(Calendar.MONTH))
         }
 
-        return (0 until safeLimit).map { offset ->
-            val cycleEnd = calendarForMonthDayOffset(anchorEndYear, anchorEndMonth, -offset, clampedDay)
-            val previousCutoff = calendarForMonthDayOffset(anchorEndYear, anchorEndMonth, -offset - 1, clampedDay)
+        // Pre-build cycle windows (index 0 = current/most recent, index safeLimit-1 = oldest)
+        data class CycleBucket(
+            val offset: Int,
+            val range: BillingCycleRange,
+            val paymentDueDateMillis: Long,
+            val paymentDueDateExclusiveMillis: Long,
+            val paymentDueDateLabelEs: String,
+            val prevPaymentDueDateExclusiveMillis: Long,
+            val regularExpenseTxs: List<TransactionEntity>,
+            val regularExpenses: Double,
+            val msiCharges: List<CreditCardPeriodMsiCharge>,
+            val msiInstallments: Double,
+            val billedAmount: Double,
+            val paymentTxs: MutableList<TransactionEntity> = mutableListOf(),
+            var paidAmount: Double = 0.0,
+        )
+
+        val buckets = (0 until safeLimit).map { offset ->
+            val cycleEnd = calendarForMonthDayOffset(anchorEndYear, anchorEndMonth, -offset, clampedCutoff)
+            val previousCutoff = calendarForMonthDayOffset(anchorEndYear, anchorEndMonth, -offset - 1, clampedCutoff)
             val cycleStart = (previousCutoff.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
             val cycleEndExclusive = (cycleEnd.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+
+            val paymentDueCal = paymentDueDateAfterCutoff(cycleEnd, clampedDueDay)
+            val paymentDueExclusiveCal = (paymentDueCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val prevPaymentDueCal = paymentDueDateAfterCutoff(previousCutoff, clampedDueDay)
+            val prevPaymentDueExclusiveCal = (prevPaymentDueCal.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
 
@@ -169,35 +233,19 @@ object CreditCardCycleCalculator {
                 yearLabel = if (startYear == endYear) "$endYear" else "$startYear–$endYear",
             )
 
-            val periodTxs = transactions.filter { tx ->
-                tx.dateMillis >= range.startMillis && tx.dateMillis < range.endExclusiveMillis
-            }
-
-            var regularExpenses = 0.0
-            var paidAmount = 0.0
-            var movementCount = 0
-
-            periodTxs.forEach { tx ->
-                val isRegularCardExpense =
+            val regularExpenseTxs = transactions
+                .filter { tx ->
                     tx.accountId == card.id &&
                         tx.transactionType == TransactionType.EXPENSE &&
-                        tx.installmentPlanId == null
-                val isCardPayment =
-                    (tx.transactionType == TransactionType.TRANSFER && tx.destinationAccountId == card.id) ||
-                        (tx.transactionType == TransactionType.INCOME && tx.accountId == card.id)
-
-                if (isRegularCardExpense) {
-                    regularExpenses += tx.amount
-                    movementCount++
-                } else if (isCardPayment) {
-                    paidAmount += tx.amount
-                    movementCount++
+                        tx.installmentPlanId == null &&
+                        tx.dateMillis >= range.startMillis &&
+                        tx.dateMillis < range.endExclusiveMillis
                 }
-            }
+                .sortedByDescending { it.dateMillis }
+            val regularExpenses = regularExpenseTxs.sumOf { it.amount }
 
-            // Sum MSI monthly installments that fall into this billing cycle
             val periodEndYearMonth = cycleEnd.get(Calendar.YEAR) * 12 + cycleEnd.get(Calendar.MONTH)
-            var msiInstallments = 0.0
+            val msiCharges = mutableListOf<CreditCardPeriodMsiCharge>()
             cardPlans.forEach { plan ->
                 val planStartYm = planStartYearMonths[plan.id] ?: return@forEach
                 val monthIndex = periodEndYearMonth - planStartYm
@@ -207,19 +255,108 @@ object CreditCardCycleCalculator {
                     } else {
                         plan.monthlyAmount
                     }
-                    msiInstallments += quota
+                    if (quota > 0.004) {
+                        msiCharges.add(
+                            CreditCardPeriodMsiCharge(
+                                planId = plan.id,
+                                description = plan.description,
+                                installmentNumber = monthIndex + 1,
+                                totalMonths = plan.totalMonths,
+                                amount = quota,
+                                purchaseDateMillis = plan.startDateMillis,
+                            )
+                        )
+                    }
                 }
             }
+            val msiInstallments = msiCharges.sumOf { it.amount }
 
-            CreditCardPeriodHistoryItem(
-                cycleRange = range,
-                isCurrentPeriod = offset == 0,
+            CycleBucket(
+                offset = offset,
+                range = range,
+                paymentDueDateMillis = paymentDueCal.timeInMillis,
+                paymentDueDateExclusiveMillis = paymentDueExclusiveCal.timeInMillis,
+                paymentDueDateLabelEs = formatDayShortMonth(paymentDueCal),
+                prevPaymentDueDateExclusiveMillis = prevPaymentDueExclusiveCal.timeInMillis,
+                regularExpenseTxs = regularExpenseTxs,
                 regularExpenses = regularExpenses,
+                msiCharges = msiCharges,
                 msiInstallments = msiInstallments,
                 billedAmount = regularExpenses + msiInstallments,
-                paidAmount = paidAmount,
-                movementCount = movementCount,
             )
+        }
+
+        // Collect all payments/refunds credited to this card ordered chronologically (oldest -> newest)
+        val allCardPayments = transactions
+            .filter { tx ->
+                (tx.transactionType == TransactionType.TRANSFER && tx.destinationAccountId == card.id) ||
+                    (tx.transactionType == TransactionType.INCOME && tx.accountId == card.id)
+            }
+            .sortedBy { it.dateMillis }
+
+        // Attribute each payment to its corresponding billing period using the payment due deadline,
+        // walking oldest -> newest so each payment is counted once and never double-counted.
+        val consumedPaymentIndices = mutableSetOf<Int>()
+        for (i in buckets.lastIndex downTo 0) {
+            val bucket = buckets[i]
+            val nextBucket = if (i > 0) buckets[i - 1] else null
+            val windowStart = min(bucket.range.startMillis, bucket.prevPaymentDueDateExclusiveMillis)
+            val windowEndExclusive = bucket.paymentDueDateExclusiveMillis
+
+            allCardPayments.forEachIndexed { idx, payment ->
+                if (idx in consumedPaymentIndices) return@forEachIndexed
+                if (payment.dateMillis < windowStart || payment.dateMillis >= windowEndExclusive) {
+                    return@forEachIndexed
+                }
+
+                // If payment falls inside the overlap days where the next cycle already started
+                // (after this cycle's cutoff, on/before this cycle's due date), and this cycle
+                // either has nothing billed or is already fully paid while the next cycle has charges,
+                // defer the payment so the next cycle receives it as an early payment.
+                val inNextCycleOverlap = nextBucket != null && payment.dateMillis >= nextBucket.range.startMillis
+                val thisCycleAlreadyCovered = bucket.billedAmount <= 0.004 ||
+                    bucket.paidAmount >= bucket.billedAmount - 0.004
+                if (inNextCycleOverlap && thisCycleAlreadyCovered && nextBucket != null && nextBucket.billedAmount > 0.004) {
+                    return@forEachIndexed
+                }
+
+                bucket.paymentTxs.add(payment)
+                bucket.paidAmount += payment.amount
+                consumedPaymentIndices.add(idx)
+            }
+        }
+
+        return buckets.map { bucket ->
+            CreditCardPeriodHistoryItem(
+                cycleRange = bucket.range,
+                paymentDueDateMillis = bucket.paymentDueDateMillis,
+                paymentDueDateLabelEs = bucket.paymentDueDateLabelEs,
+                isCurrentPeriod = bucket.offset == 0,
+                isPastDueDate = todayStartMillis > bucket.paymentDueDateMillis,
+                regularExpenses = bucket.regularExpenses,
+                msiInstallments = bucket.msiInstallments,
+                billedAmount = bucket.billedAmount,
+                paidAmount = bucket.paidAmount,
+                regularExpenseTransactions = bucket.regularExpenseTxs,
+                msiCharges = bucket.msiCharges,
+                paymentTransactions = bucket.paymentTxs.sortedByDescending { it.dateMillis },
+            )
+        }
+    }
+
+    /**
+     * Returns the first occurrence of [paymentDueDay] strictly after [cutoffDateCal].
+     * Example: cutoff = 24 Nov, paymentDueDay = 3  -> 3 Dic.
+     * Example: cutoff = 10 Feb, paymentDueDay = 25 -> 25 Feb.
+     */
+    private fun paymentDueDateAfterCutoff(cutoffDateCal: Calendar, paymentDueDay: Int): Calendar {
+        val year = cutoffDateCal.get(Calendar.YEAR)
+        val month = cutoffDateCal.get(Calendar.MONTH)
+        val sameMonthCandidate = calendarForMonthDay(year, month, paymentDueDay)
+        return if (sameMonthCandidate.timeInMillis > cutoffDateCal.timeInMillis) {
+            sameMonthCandidate
+        } else {
+            calendarForMonthDayOffset(year, month, +1, paymentDueDay)
         }
     }
 

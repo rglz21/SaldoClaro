@@ -697,8 +697,11 @@ fun SaldoClaroApp(
         if (ccSummary != null) {
             CreditCardPeriodHistorySheet(
                 summary = ccSummary,
+                allAccounts = state.accounts,
+                categories = state.categories,
                 hideBalances = state.hideBalances,
                 onDismiss = { detailCreditHistoryCardId = null },
+                onTransactionClick = { tx -> detailTransaction = tx },
             )
         } else {
             detailCreditHistoryCardId = null
