@@ -24,12 +24,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,6 +79,7 @@ import com.example.ui.viewmodel.CreditCardSummary
 import com.example.ui.viewmodel.FinanceUiState
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
+import kotlin.math.abs
 
 private enum class AccountsFilter(val labelEs: String) {
     ALL("Todas"),
@@ -142,7 +147,9 @@ fun AccountsScreen(
     if (installmentPendingPay != null) {
         val plan = installmentPendingPay!!
         val payers = state.accounts.filter { it.accountType.isLiquidAsset }
-        var chosenPayerId by remember(payers) { mutableStateOf(payers.firstOrNull()?.id) }
+        val cardLinkedId = state.accounts.firstOrNull { it.id == plan.creditCardAccountId }?.linkedAccountId
+        val defaultPayerId = cardLinkedId?.takeIf { id -> payers.any { it.id == id } } ?: payers.firstOrNull()?.id
+        var chosenPayerId by remember(plan.id, payers) { mutableStateOf(defaultPayerId) }
         AlertDialog(
             onDismissRequest = { installmentPendingPay = null },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -351,7 +358,7 @@ fun AccountsScreen(
                         hideBalances = state.hideBalances,
                         onCardClick = { onAccountClick(summary.card) },
                         onPayCard = {
-                            val payer = liquidAccounts.firstOrNull()?.id
+                            val payer = summary.linkedBackupAccount?.id ?: liquidAccounts.firstOrNull()?.id
                             onOpenMovementSheet(MovementSheetMode.TRANSFER, payer, summary.card.id)
                         },
                         onAddMsi = {
@@ -706,22 +713,44 @@ private fun CreditCardDetailCard(
                         }
                     }
 
+                    // Active Billing Cycle Badge
+                    Surface(
+                        color = financeColors.raisedSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, financeColors.subtleBorder),
+                    ) {
+                        Text(
+                            text = "Periodo actual: ${summary.billingCycle.labelEs}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Saldo total a pagar",
+                                text = "Total a pagar del periodo",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.76f),
                             )
                             Text(
-                                text = FinanceFormatters.currency(card.balance, hideBalances),
+                                text = FinanceFormatters.currency(summary.periodAmountDue, hideBalances),
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = JetBrainsMono),
                                 fontWeight = FontWeight.Bold,
-                                color = if (card.balance > 0.004) financeColors.expense else financeColors.neutral,
+                                color = if (summary.periodAmountDue > 0.004) financeColors.expense else financeColors.neutral,
                             )
+                            if (card.balance - summary.periodAmountDue > 0.004) {
+                                Text(
+                                    text = "Deuda total: ${FinanceFormatters.currency(card.balance, hideBalances)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                    color = Color.White.copy(alpha = 0.72f),
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
@@ -769,11 +798,131 @@ private fun CreditCardDetailCard(
                 }
             }
 
-            // Dates & Actions Body
+            // Dates, Liquidity & Actions Body
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Backup Account Liquidity Control Indicator
+                val backup = summary.linkedBackupAccount
+                val diff = summary.liquidityDifference
+                if (backup != null && diff != null) {
+                    val isPositive = summary.hasSufficientLiquidity
+                    val statusColor = if (isPositive) financeColors.income else financeColors.expense
+                    Surface(
+                        color = financeColors.elevatedSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("credit_card_liquidity_status_${card.id}"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountBalanceWallet,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Respaldo: ${backup.name}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    text = FinanceFormatters.currency(backup.balance, hideBalances),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
+                                    fontWeight = FontWeight.Bold,
+                                    color = financeColors.amountColor(backup.balance),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPositive) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                                        contentDescription = if (isPositive) "Liquidez suficiente" else "Déficit de liquidez",
+                                        tint = statusColor,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = when {
+                                            isPositive && summary.periodAmountDue <= 0.004 -> "Al corriente · Saldo libre"
+                                            isPositive && diff > 0.004 -> "Liquidez suficiente · Sobrarán"
+                                            isPositive -> "Liquidez exacta · Quedará"
+                                            else -> "Déficit · Te faltan"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                Text(
+                                    text = if (isPositive) {
+                                        FinanceFormatters.currency(diff.coerceAtLeast(0.0), hideBalances, showSign = diff > 0.004)
+                                    } else {
+                                        "-${FinanceFormatters.currency(abs(diff), hideBalances)}"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        color = financeColors.elevatedSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onEdit),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Link,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Vincular cuenta de respaldo para control de liquidez",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -829,23 +978,71 @@ private fun CreditCardDetailCard(
                     }
                 }
 
-                // Revolvente vs MSI breakdown
-                if (summary.activeInstallments.isNotEmpty()) {
-                    Row(
+                // Cycle Consumption & MSI Breakdown Summary
+                if (summary.cycleRegularExpenses > 0.004 || summary.cycleMsiInstallments > 0.004 || summary.cyclePayments > 0.004) {
+                    Surface(
+                        color = financeColors.elevatedSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, financeColors.subtleBorder),
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = "Saldo revolvente: ${FinanceFormatters.currency(summary.revolvingBalance, hideBalances)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "MSI del mes: ${FinanceFormatters.currency(summary.monthlyMsiAmount, hideBalances)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = financeColors.warning,
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Consumos del ciclo",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = FinanceFormatters.currency(summary.cycleRegularExpenses, hideBalances),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (summary.cycleRegularExpenses > 0.004) financeColors.expense else financeColors.neutral,
+                                )
+                            }
+                            if (summary.cycleMsiInstallments > 0.004) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Cuotas MSI del periodo",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = FinanceFormatters.currency(summary.cycleMsiInstallments, hideBalances),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = financeColors.expense,
+                                    )
+                                }
+                            }
+                            if (summary.cyclePayments > 0.004) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Pagos en el periodo",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "-${FinanceFormatters.currency(summary.cyclePayments, hideBalances)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = financeColors.income,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

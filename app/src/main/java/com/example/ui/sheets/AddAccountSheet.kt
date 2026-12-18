@@ -117,6 +117,7 @@ fun AddAccountSheet(
     val disbursementCandidates = remember(existingAccounts, selectedType, editingAccount) {
         existingAccounts.filter { acc ->
             acc.id != editingAccount?.id && when (selectedType) {
+                AccountType.CREDIT -> acc.accountType.isLiquidAsset
                 AccountType.BANK_LOAN -> acc.accountType.isLiquidAsset
                 AccountType.LENT_LOAN -> acc.accountType.isLiquidAsset || acc.accountType == AccountType.CREDIT
                 else -> false
@@ -124,10 +125,12 @@ fun AddAccountSheet(
         }
     }
 
-    var linkedAccountId by remember(disbursementCandidates, editingAccount) {
+    var linkedAccountId by remember(disbursementCandidates, editingAccount, selectedType) {
         val initial = editingAccount?.linkedAccountId?.takeIf { id ->
             disbursementCandidates.any { it.id == id }
-        } ?: if (editingAccount == null) disbursementCandidates.firstOrNull()?.id else null
+        } ?: if (editingAccount == null && selectedType != AccountType.CREDIT) {
+            disbursementCandidates.firstOrNull()?.id
+        } else null
         mutableStateOf(initial)
     }
 
@@ -344,6 +347,48 @@ fun AddAccountSheet(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (disbursementCandidates.isEmpty()) {
+                        Surface(
+                            color = financeColors.elevatedSurface,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.subtleBorder),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Cuenta de respaldo: registra una cuenta de ahorro, débito o efectivo para vincularla y controlar tu liquidez de pago.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    } else {
+                        val selectedBackup = disbursementCandidates.firstOrNull { it.id == linkedAccountId }
+                        AccountPickerField(
+                            label = "Cuenta de respaldo para pagar (opcional)",
+                            accounts = disbursementCandidates,
+                            selectedAccount = selectedBackup,
+                            allowNone = true,
+                            noneLabel = "Sin cuenta de respaldo",
+                            noneSubtitle = "No comparar liquidez con otra cuenta",
+                            onAccountSelected = { linkedAccountId = it?.id },
+                            testTag = "credit_backup_account_combobox",
+                        )
+                        if (selectedBackup != null) {
+                            Surface(
+                                color = financeColors.elevatedSurface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, financeColors.subtleBorder),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Control de liquidez activo con ${selectedBackup.name}. Se comparará su saldo en tiempo real contra el pago requerido del periodo y se preseleccionará al pagar la tarjeta.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(12.dp),
+                                )
+                            }
+                        }
+                    }
                 }
 
                 AccountType.BANK_LOAN -> {
@@ -487,10 +532,17 @@ fun AddAccountSheet(
                         val monthly = monthlyInstallmentText.toDoubleOrNull() ?: 0.0
                         val rate = interestRateText.toDoubleOrNull() ?: 0.0
                         val goal = savingsGoalText.toDoubleOrNull() ?: 0.0
-                        val resolvedLinkedId = if (selectedType == AccountType.BANK_LOAN || selectedType == AccountType.LENT_LOAN) {
+                        val resolvedLinkedId = if (
+                            selectedType == AccountType.CREDIT ||
+                            selectedType == AccountType.BANK_LOAN ||
+                            selectedType == AccountType.LENT_LOAN
+                        ) {
                             linkedAccountId
                         } else null
-                        val shouldDisburse = editingAccount == null && resolvedLinkedId != null && applyDisbursementNow
+                        val shouldDisburse = editingAccount == null &&
+                            (selectedType == AccountType.BANK_LOAN || selectedType == AccountType.LENT_LOAN) &&
+                            resolvedLinkedId != null &&
+                            applyDisbursementNow
 
                         onSave(
                             AccountEntity(

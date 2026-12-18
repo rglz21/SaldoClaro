@@ -22,14 +22,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +76,7 @@ import com.example.ui.viewmodel.CreditCardSummary
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,80 +184,131 @@ fun AccountDetailSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val balanceLabel = when (account.accountType) {
-                        AccountType.CREDIT -> "Saldo total a pagar"
-                        AccountType.BANK_LOAN -> "Saldo pendiente por pagar"
-                        AccountType.LENT_LOAN -> "Pendiente por cobrar"
+                    val isCreditWithSummary = account.accountType == AccountType.CREDIT && creditCardSummary != null
+                    val heroAmount = if (isCreditWithSummary) creditCardSummary!!.periodAmountDue else account.balance
+                    val balanceLabel = when {
+                        isCreditWithSummary -> "Total a pagar del periodo"
+                        account.accountType == AccountType.CREDIT -> "Saldo total a pagar"
+                        account.accountType == AccountType.BANK_LOAN -> "Saldo pendiente por pagar"
+                        account.accountType == AccountType.LENT_LOAN -> "Pendiente por cobrar"
                         else -> "Saldo actual disponible"
                     }
                     val balanceColor = when (account.accountType) {
                         AccountType.CREDIT, AccountType.BANK_LOAN ->
-                            if (account.balance > 0.004) financeColors.expense else financeColors.neutral
+                            if (heroAmount > 0.004) financeColors.expense else financeColors.neutral
                         AccountType.LENT_LOAN ->
-                            if (account.balance > 0.004) financeColors.income else financeColors.neutral
-                        else -> financeColors.amountColor(account.balance)
+                            if (heroAmount > 0.004) financeColors.income else financeColors.neutral
+                        else -> financeColors.amountColor(heroAmount)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = balanceLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (isCreditWithSummary) {
+                            PillBadge(
+                                text = creditCardSummary!!.billingCycle.labelEs,
+                                containerColor = financeColors.raisedSurface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                     Text(
-                        text = balanceLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = FinanceFormatters.currency(account.balance, hideBalances),
+                        text = FinanceFormatters.currency(heroAmount, hideBalances),
                         style = MaterialTheme.typography.displaySmall.copy(fontFamily = JetBrainsMono),
                         fontWeight = FontWeight.Bold,
                         color = balanceColor,
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        val inLabel = when (account.accountType) {
-                            AccountType.CREDIT -> "Abonos / Pagos"
-                            AccountType.BANK_LOAN -> "Abonos realizados"
-                            AccountType.LENT_LOAN -> "Monto prestado"
-                            else -> "Total entradas"
+                    if (isCreditWithSummary) {
+                        val cc = creditCardSummary!!
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Crédito disponible",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = FinanceFormatters.currency(cc.availableCredit, hideBalances),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (cc.availableCredit > 0.004) financeColors.income else financeColors.neutral,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Deuda total comprometida",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = FinanceFormatters.currency(account.balance, hideBalances),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (account.balance > 0.004) financeColors.expense else financeColors.neutral,
+                                )
+                            }
                         }
-                        val outLabel = when (account.accountType) {
-                            AccountType.CREDIT -> "Cargos / Compras"
-                            AccountType.BANK_LOAN -> "Desembolsos"
-                            AccountType.LENT_LOAN -> "Cobros recibidos"
-                            else -> "Total salidas"
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = inLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = FinanceFormatters.currency(totalIn, hideBalances),
-                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
-                                fontWeight = FontWeight.Bold,
-                                color = when {
-                                    totalIn <= 0.004 -> financeColors.neutral
-                                    account.accountType == AccountType.LENT_LOAN -> financeColors.neutral
-                                    else -> financeColors.income
-                                },
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = outLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = FinanceFormatters.currency(totalOut, hideBalances),
-                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
-                                fontWeight = FontWeight.Bold,
-                                color = when {
-                                    totalOut <= 0.004 -> financeColors.neutral
-                                    account.accountType == AccountType.LENT_LOAN -> financeColors.income
-                                    else -> financeColors.expense
-                                },
-                            )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            val inLabel = when (account.accountType) {
+                                AccountType.CREDIT -> "Abonos / Pagos"
+                                AccountType.BANK_LOAN -> "Abonos realizados"
+                                AccountType.LENT_LOAN -> "Monto prestado"
+                                else -> "Total entradas"
+                            }
+                            val outLabel = when (account.accountType) {
+                                AccountType.CREDIT -> "Cargos / Compras"
+                                AccountType.BANK_LOAN -> "Desembolsos"
+                                AccountType.LENT_LOAN -> "Cobros recibidos"
+                                else -> "Total salidas"
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = inLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = FinanceFormatters.currency(totalIn, hideBalances),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                                    fontWeight = FontWeight.Bold,
+                                    color = when {
+                                        totalIn <= 0.004 -> financeColors.neutral
+                                        account.accountType == AccountType.LENT_LOAN -> financeColors.neutral
+                                        else -> financeColors.income
+                                    },
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = outLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = FinanceFormatters.currency(totalOut, hideBalances),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                                    fontWeight = FontWeight.Bold,
+                                    color = when {
+                                        totalOut <= 0.004 -> financeColors.neutral
+                                        account.accountType == AccountType.LENT_LOAN -> financeColors.income
+                                        else -> financeColors.expense
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -261,21 +317,217 @@ fun AccountDetailSheet(
             // Specific Metadata by Account Type
             when (account.accountType) {
                 AccountType.CREDIT -> if (creditCardSummary != null) {
+                    // 1. Control de liquidez (Cuenta de respaldo)
+                    val backup = creditCardSummary.linkedBackupAccount
+                    val diff = creditCardSummary.liquidityDifference
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (backup != null && diff != null) {
+                                (if (creditCardSummary.hasSufficientLiquidity) financeColors.income else financeColors.expense)
+                                    .copy(alpha = 0.65f)
+                            } else {
+                                financeColors.subtleBorder
+                            },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("credit_liquidity_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "Control de liquidez (Respaldo)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+
+                            if (backup != null && diff != null) {
+                                val isPositive = creditCardSummary.hasSufficientLiquidity
+                                val statusColor = if (isPositive) financeColors.income else financeColors.expense
+                                DetailInfoRow(
+                                    "Cuenta vinculada",
+                                    "${backup.name} (${backup.accountType.labelEs})",
+                                )
+                                DetailInfoRow(
+                                    "Saldo en cuenta de respaldo",
+                                    FinanceFormatters.currency(backup.balance, hideBalances),
+                                    mono = true,
+                                    valueColor = financeColors.amountColor(backup.balance),
+                                )
+                                DetailInfoRow(
+                                    "Pago requerido del periodo",
+                                    FinanceFormatters.currency(creditCardSummary.periodAmountDue, hideBalances),
+                                    mono = true,
+                                    valueColor = if (creditCardSummary.periodAmountDue > 0.004) financeColors.expense else financeColors.neutral,
+                                )
+
+                                Surface(
+                                    color = financeColors.elevatedSurface,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.7f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPositive) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                                            contentDescription = if (isPositive) "Liquidez suficiente" else "Déficit de liquidez",
+                                            tint = statusColor,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (isPositive) "Liquidez suficiente" else "Déficit de liquidez",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = statusColor,
+                                            )
+                                            Text(
+                                                text = when {
+                                                    isPositive && creditCardSummary.periodAmountDue <= 0.004 ->
+                                                        "No tienes pago pendiente en este ciclo."
+                                                    isPositive && diff > 0.004 ->
+                                                        "Cubres el periodo y te sobrarán ${FinanceFormatters.currency(diff, hideBalances)}."
+                                                    isPositive ->
+                                                        "Cubres el pago exacto del periodo ($0.00 sobrante)."
+                                                    else ->
+                                                        "Te faltan ${FinanceFormatters.currency(abs(diff), hideBalances)} para cubrir el pago del periodo."
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isPositive) {
+                                                FinanceFormatters.currency(diff.coerceAtLeast(0.0), hideBalances, showSign = diff > 0.004)
+                                            } else {
+                                                "-${FinanceFormatters.currency(abs(diff), hideBalances)}"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
+                                            fontWeight = FontWeight.Bold,
+                                            color = statusColor,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Vincula una cuenta de ahorro, débito o efectivo como respaldo para saber en tiempo real si alcanzas a cubrir el pago de esta tarjeta.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedButton(
+                                    onClick = onEdit,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = financeColors.elevatedSurface,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Vincular cuenta de respaldo")
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Desglose del ciclo de facturación y crédito disponible
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, financeColors.subtleBorder),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("credit_cycle_breakdown_card"),
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Desglose del ciclo de facturación",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            DetailInfoRow("Periodo actual", creditCardSummary.billingCycle.labelEs, mono = true)
+                            DetailInfoRow(
+                                "Consumos del periodo",
+                                FinanceFormatters.currency(creditCardSummary.cycleRegularExpenses, hideBalances),
+                                mono = true,
+                                valueColor = if (creditCardSummary.cycleRegularExpenses > 0.004) financeColors.expense else financeColors.neutral,
+                            )
+                            if (creditCardSummary.cycleMsiInstallments > 0.004 || creditCardSummary.activeInstallments.isNotEmpty()) {
+                                DetailInfoRow(
+                                    "Cuotas MSI del periodo (${creditCardSummary.activeInstallments.size})",
+                                    FinanceFormatters.currency(creditCardSummary.cycleMsiInstallments, hideBalances),
+                                    mono = true,
+                                    valueColor = if (creditCardSummary.cycleMsiInstallments > 0.004) financeColors.expense else financeColors.neutral,
+                                )
+                            }
+                            if (creditCardSummary.previousRevolvingBalance > 0.004) {
+                                DetailInfoRow(
+                                    "Saldo de periodos anteriores",
+                                    FinanceFormatters.currency(creditCardSummary.previousRevolvingBalance, hideBalances),
+                                    mono = true,
+                                    valueColor = financeColors.expense,
+                                )
+                            }
+                            if (creditCardSummary.cyclePayments > 0.004) {
+                                DetailInfoRow(
+                                    "Pagos aplicados en el periodo",
+                                    "-${FinanceFormatters.currency(creditCardSummary.cyclePayments, hideBalances)}",
+                                    mono = true,
+                                    valueColor = financeColors.income,
+                                )
+                            }
+                            HorizontalDivider(color = financeColors.subtleBorder)
+                            DetailInfoRow(
+                                "Total a pagar del periodo",
+                                FinanceFormatters.currency(creditCardSummary.periodAmountDue, hideBalances),
+                                mono = true,
+                                valueColor = if (creditCardSummary.periodAmountDue > 0.004) financeColors.expense else financeColors.neutral,
+                            )
+                            HorizontalDivider(color = financeColors.subtleBorder)
                             DetailInfoRow("Límite de crédito", FinanceFormatters.currency(account.creditLimit, hideBalances), mono = true)
-                            DetailInfoRow("Crédito disponible", FinanceFormatters.currency(creditCardSummary.availableCredit, hideBalances), mono = true, valueColor = financeColors.income)
-                            DetailInfoRow("Utilización", FinanceFormatters.percent(creditCardSummary.utilizationRatio), mono = true)
+                            DetailInfoRow(
+                                "Deuda total comprometida",
+                                FinanceFormatters.currency(account.balance, hideBalances),
+                                mono = true,
+                                valueColor = if (account.balance > 0.004) financeColors.expense else financeColors.neutral,
+                            )
+                            DetailInfoRow(
+                                "Crédito disponible",
+                                FinanceFormatters.currency(creditCardSummary.availableCredit, hideBalances),
+                                mono = true,
+                                valueColor = if (creditCardSummary.availableCredit > 0.004) financeColors.income else financeColors.neutral,
+                            )
+                            DetailInfoRow("Utilización del límite", FinanceFormatters.percent(creditCardSummary.utilizationRatio), mono = true)
                             DetailInfoRow("Próximo corte (día ${account.cutoffDay})", "${FinanceFormatters.shortDate(creditCardSummary.nextCutoff.dateMillis)} (en ${creditCardSummary.nextCutoff.daysRemaining}d)")
-                            DetailInfoRow("Próximo pago (día ${account.paymentDueDay})", "${FinanceFormatters.shortDate(creditCardSummary.nextPaymentDue.dateMillis)} (en ${creditCardSummary.nextPaymentDue.daysRemaining}d)")
-                            if (creditCardSummary.activeInstallments.isNotEmpty()) {
-                                DetailInfoRow("Saldo revolvente", FinanceFormatters.currency(creditCardSummary.revolvingBalance, hideBalances), mono = true)
-                                DetailInfoRow("MSI mensual (${creditCardSummary.activeInstallments.size})", FinanceFormatters.currency(creditCardSummary.monthlyMsiAmount, hideBalances), mono = true, valueColor = financeColors.expense)
+                            DetailInfoRow("Fecha de pago (día ${account.paymentDueDay})", "${FinanceFormatters.shortDate(creditCardSummary.nextPaymentDue.dateMillis)} (en ${creditCardSummary.nextPaymentDue.daysRemaining}d)")
+                            if (creditCardSummary.totalMsiRemaining > 0.004) {
+                                Text(
+                                    text = "Compras a tasa sin intereses: ${FinanceFormatters.currency(creditCardSummary.totalMsiRemaining, hideBalances)} pendientes reservan tu límite de crédito, pero solo la cuota mensual se suma al pago del periodo actual.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }

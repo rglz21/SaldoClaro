@@ -68,6 +68,7 @@ import com.example.ui.components.GestureSafeModalBottomSheet
 import com.example.ui.components.categoryIconByName
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.viewmodel.CreditCardSummary
 import com.example.util.AmountCalculatorEngine
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
@@ -97,6 +98,7 @@ private val MsiPresets = listOf(
 fun AddTransactionSheet(
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
+    creditCardSummaries: List<CreditCardSummary> = emptyList(),
     editingTransaction: TransactionEntity? = null,
     editingInstallmentPlan: InstallmentPlanEntity? = null,
     initialMode: MovementSheetMode = MovementSheetMode.EXPENSE,
@@ -454,6 +456,74 @@ fun AddTransactionSheet(
                 testTag = "tx_amount_input",
             )
 
+            // Quick-fill buttons when paying a Credit Card
+            val destCreditSummary = remember(mode, destinationAccountId, creditCardSummaries) {
+                if (mode == MovementSheetMode.TRANSFER) {
+                    creditCardSummaries.firstOrNull { it.card.id == destinationAccountId }
+                } else null
+            }
+            if (!isEditing && destCreditSummary != null &&
+                (destCreditSummary.periodAmountDue > 0.004 || destCreditSummary.card.balance > 0.004)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (destCreditSummary.periodAmountDue > 0.004) {
+                        OutlinedButton(
+                            onClick = {
+                                amountExpression = AmountCalculatorEngine.normalizeInitialAmount(
+                                    String.format(Locale.US, "%.2f", destCreditSummary.periodAmountDue)
+                                )
+                                errorMessage = null
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = financeColors.elevatedSurface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tx_quick_fill_period_due"),
+                        ) {
+                            Text(
+                                text = "Periodo: ${FinanceFormatters.currency(destCreditSummary.periodAmountDue, hideBalances)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (destCreditSummary.card.balance - destCreditSummary.periodAmountDue > 0.004) {
+                        OutlinedButton(
+                            onClick = {
+                                amountExpression = AmountCalculatorEngine.normalizeInitialAmount(
+                                    String.format(Locale.US, "%.2f", destCreditSummary.card.balance)
+                                )
+                                errorMessage = null
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = financeColors.elevatedSurface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tx_quick_fill_total_debt"),
+                        ) {
+                            Text(
+                                text = "Total: ${FinanceFormatters.currency(destCreditSummary.card.balance, hideBalances)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it; errorMessage = null },
@@ -516,6 +586,12 @@ fun AddTransactionSheet(
                     onAccountSelected = { acc ->
                         if (acc != null) {
                             destinationAccountId = acc.id
+                            if (!isEditing && acc.accountType == AccountType.CREDIT) {
+                                val linkedId = acc.linkedAccountId
+                                if (linkedId != null && linkedId != acc.id && accounts.any { it.id == linkedId }) {
+                                    selectedAccountId = linkedId
+                                }
+                            }
                             errorMessage = null
                         }
                     },

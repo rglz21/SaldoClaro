@@ -19,6 +19,8 @@ import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.data.repository.FinanceRepository
 import com.example.notifications.PaymentNotificationManager
+import com.example.util.BillingCycleRange
+import com.example.util.CreditCardCycleCalculator
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 import com.example.util.NextDateInfo
@@ -44,7 +46,18 @@ data class CreditCardSummary(
     val revolvingBalance: Double,
     val availableCredit: Double,
     val utilizationRatio: Double,
-)
+    val billingCycle: BillingCycleRange,
+    val cycleRegularExpenses: Double,
+    val cycleMsiInstallments: Double,
+    val previousRevolvingBalance: Double,
+    val cyclePayments: Double,
+    val periodAmountDue: Double,
+    val linkedBackupAccount: AccountEntity?,
+    val liquidityDifference: Double?,
+) {
+    val hasSufficientLiquidity: Boolean
+        get() = (liquidityDifference ?: 0.0) >= -0.004
+}
 
 data class ChartBarPoint(
     val label: String,
@@ -771,23 +784,30 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
         val creditCardSummaries = creditCards.map { card ->
             val cardPlans = activePlans.filter { it.creditCardAccountId == card.id }
-            val monthlyMsi = cardPlans.sumOf { it.monthlyAmount }
-            val totalMsiRem = cardPlans.sumOf { it.remainingAmount }
-            val revolving = max(0.0, card.balance - totalMsiRem)
-            val available = max(0.0, card.creditLimit - card.balance)
-            val utilization = if (card.creditLimit > 0.0) {
-                (card.balance / card.creditLimit).coerceIn(0.0, 1.5)
-            } else 0.0
+            val metrics = CreditCardCycleCalculator.calculate(
+                card = card,
+                allAccounts = accounts,
+                transactions = transactions,
+                allInstallmentPlans = plans,
+            )
             CreditCardSummary(
                 card = card,
                 nextCutoff = DateMath.nextOccurrenceOfDayOfMonth(card.cutoffDay),
                 nextPaymentDue = DateMath.nextOccurrenceOfDayOfMonth(card.paymentDueDay),
                 activeInstallments = cardPlans,
-                monthlyMsiAmount = monthlyMsi,
-                totalMsiRemaining = totalMsiRem,
-                revolvingBalance = revolving,
-                availableCredit = available,
-                utilizationRatio = utilization,
+                monthlyMsiAmount = metrics.monthlyMsiAmount,
+                totalMsiRemaining = metrics.totalMsiRemaining,
+                revolvingBalance = metrics.revolvingBalance,
+                availableCredit = metrics.availableCredit,
+                utilizationRatio = metrics.utilizationRatio,
+                billingCycle = metrics.cycleRange,
+                cycleRegularExpenses = metrics.cycleRegularExpenses,
+                cycleMsiInstallments = metrics.cycleMsiInstallments,
+                previousRevolvingBalance = metrics.previousRevolvingBalance,
+                cyclePayments = metrics.cyclePayments,
+                periodAmountDue = metrics.periodAmountDue,
+                linkedBackupAccount = metrics.linkedBackupAccount,
+                liquidityDifference = metrics.liquidityDifference,
             )
         }
 

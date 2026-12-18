@@ -760,6 +760,7 @@ fun SaldoClaroApp(
         AddTransactionSheet(
             accounts = state.accounts,
             categories = state.categories,
+            creditCardSummaries = state.creditCardSummaries,
             editingTransaction = req.editing,
             editingInstallmentPlan = editingPlan,
             initialMode = req.mode,
