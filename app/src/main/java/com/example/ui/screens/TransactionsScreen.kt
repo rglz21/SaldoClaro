@@ -123,6 +123,7 @@ fun TransactionsScreen(
     onScheduledClick: (ScheduledPaymentEntity) -> Unit = {},
     onExecuteScheduledNow: (ScheduledPaymentEntity) -> Unit = {},
     onAccountClick: (AccountEntity) -> Unit = {},
+    onGoalClick: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val financeColors = LocalFinanceColors.current
@@ -367,6 +368,8 @@ fun TransactionsScreen(
                 accounts = state.accounts,
                 categories = state.categories,
                 scheduledPayments = state.scheduledPayments,
+                savingsGoals = state.savingsGoals,
+                goalContributions = state.goalContributions,
                 hideBalances = state.hideBalances,
                 onAddForDate = { dateMillis -> onOpenAddMovement(MovementSheetMode.EXPENSE, dateMillis) },
                 onScheduleForDate = onScheduleForDate,
@@ -376,6 +379,7 @@ fun TransactionsScreen(
                 onScheduledClick = onScheduledClick,
                 onExecuteScheduledNow = onExecuteScheduledNow,
                 onAccountClick = onAccountClick,
+                onGoalClick = onGoalClick,
                 modifier = Modifier.weight(1f),
             )
         } else {

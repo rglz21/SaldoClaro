@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -67,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.CategoryEntity
+import com.example.data.model.GoalContributionEntity
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
@@ -120,6 +123,8 @@ fun CalendarCashflowView(
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
     scheduledPayments: List<ScheduledPaymentEntity>,
+    savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    goalContributions: List<GoalContributionEntity> = emptyList(),
     hideBalances: Boolean,
     onAddForDate: (Long) -> Unit,
     onScheduleForDate: (Long) -> Unit = {},
@@ -129,6 +134,7 @@ fun CalendarCashflowView(
     onScheduledClick: (ScheduledPaymentEntity) -> Unit = {},
     onExecuteScheduledNow: (ScheduledPaymentEntity) -> Unit = {},
     onAccountClick: (AccountEntity) -> Unit = {},
+    onGoalClick: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val financeColors = LocalFinanceColors.current
@@ -213,13 +219,15 @@ fun CalendarCashflowView(
     val leadingEmptyCells = monthMeta.second
     val monthDayMillis = monthMeta.third
 
-    val projectedByDay = remember(displayedYear, displayedMonth, accounts, scheduledPayments, todayStart) {
+    val projectedByDay = remember(displayedYear, displayedMonth, accounts, scheduledPayments, savingsGoals, goalContributions, todayStart) {
         CalendarProjector.projectMonth(
             year = displayedYear,
             month = displayedMonth,
             accounts = accounts,
             scheduledPayments = scheduledPayments,
             todayStartMillis = todayStart,
+            savingsGoals = savingsGoals,
+            goalContributions = goalContributions,
         )
     }
 
@@ -562,6 +570,9 @@ fun CalendarCashflowView(
                                             it.kind == ProjectedEventKind.BANK_LOAN_PAYMENT ||
                                                 it.kind == ProjectedEventKind.LENT_LOAN_COLLECTION
                                         }
+                                        val hasGoalEvent = dayProjected.any {
+                                            it.kind == ProjectedEventKind.GOAL_CONTRIBUTION
+                                        }
                                         val isSelected = dayMs == selectedDayStart
                                         val isToday = dayMs == todayStart
                                         val realizedOut = (flow?.expense ?: 0.0) +
@@ -577,6 +588,7 @@ fun CalendarCashflowView(
                                             hasProjected = dayProjected.isNotEmpty(),
                                             hasCardMarker = hasCardCutoffOrDue,
                                             hasLoanMarker = hasLoanEvent,
+                                            hasGoalMarker = hasGoalEvent,
                                             isSelected = isSelected,
                                             isToday = isToday,
                                             hideBalances = hideBalances,
@@ -893,6 +905,7 @@ fun CalendarCashflowView(
                     hideBalances = hideBalances,
                     onClick = {
                         when {
+                            event.goalId != null -> onGoalClick(event.goalId)
                             scheduledEntity != null -> onScheduledClick(scheduledEntity)
                             linkedAccount != null -> onAccountClick(linkedAccount)
                         }
@@ -1065,6 +1078,7 @@ private fun ProjectedEventCard(
         ProjectedEventKind.CARD_PAYMENT_DUE -> Icons.Rounded.CreditCard
         ProjectedEventKind.BANK_LOAN_PAYMENT -> Icons.Rounded.ReceiptLong
         ProjectedEventKind.LENT_LOAN_COLLECTION -> Icons.Rounded.Handshake
+        ProjectedEventKind.GOAL_CONTRIBUTION -> Icons.Rounded.Flag
     }
     val tint = MaterialTheme.colorScheme.onSurface
     val container = MaterialTheme.colorScheme.surfaceVariant
@@ -1072,11 +1086,14 @@ private fun ProjectedEventCard(
     val amountPrefix = when {
         event.isInflow -> "+"
         event.isOutflow -> "-"
+        event.kind == ProjectedEventKind.GOAL_CONTRIBUTION && event.isGoalContributionPaid -> "+"
         else -> ""
     }
     val amountColor = when {
         event.isInflow -> financeColors.income
         event.isOutflow -> financeColors.expense
+        event.kind == ProjectedEventKind.GOAL_CONTRIBUTION ->
+            if (event.isGoalContributionPaid) financeColors.income else financeColors.transfer
         else -> financeColors.neutral
     }
 
@@ -1196,6 +1213,7 @@ private fun CalendarDayCell(
     hasProjected: Boolean,
     hasCardMarker: Boolean,
     hasLoanMarker: Boolean,
+    hasGoalMarker: Boolean,
     isSelected: Boolean,
     isToday: Boolean,
     hideBalances: Boolean,
@@ -1260,7 +1278,15 @@ private fun CalendarDayCell(
                         .background(MaterialTheme.colorScheme.onSurfaceVariant),
                 )
             }
-            if (hasTransfers && !hasCardMarker) {
+            if (hasGoalMarker) {
+                Box(
+                    modifier = Modifier
+                        .size(4.5.dp)
+                        .clip(CircleShape)
+                        .background(financeColors.income),
+                )
+            }
+            if (hasTransfers && !hasCardMarker && !hasGoalMarker) {
                 Box(
                     modifier = Modifier
                         .size(4.dp)
@@ -1299,11 +1325,20 @@ private fun CalendarDayCell(
             }
             if (income <= 0.0 && expense <= 0.0 && hasProjected) {
                 Text(
-                    text = if (hasCardMarker) "TDC" else if (hasLoanMarker) "Prést." else "Prog.",
+                    text = when {
+                        hasGoalMarker -> "Meta"
+                        hasCardMarker -> "TDC"
+                        hasLoanMarker -> "Prést."
+                        else -> "Prog."
+                    },
                     fontSize = 7.sp,
                     lineHeight = 9.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (hasCardMarker) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                    color = when {
+                        hasGoalMarker -> financeColors.income
+                        hasCardMarker -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.primary
+                    },
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,

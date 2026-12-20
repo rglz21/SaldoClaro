@@ -22,31 +22,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.EventRepeat
-import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Analytics
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.EventRepeat
-import androidx.compose.material.icons.rounded.ImportExport
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -58,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +79,7 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.CategoryEntity
 import com.example.data.model.RecurringKind
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
@@ -92,6 +88,7 @@ import com.example.ui.screens.AccountsScreen
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AnalyticsTabMode
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.GoalsScreen
 import com.example.ui.screens.ScheduledScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.TransactionsViewMode
@@ -99,6 +96,7 @@ import com.example.ui.sheets.AccountDetailSheet
 import com.example.ui.sheets.AddAccountSheet
 import com.example.ui.sheets.AddBudgetSheet
 import com.example.ui.sheets.AddCategorySheet
+import com.example.ui.sheets.AddGoalSheet
 import com.example.ui.sheets.AddScheduledSheet
 import com.example.ui.sheets.AddTransactionSheet
 import com.example.ui.sheets.AnalyticsCategoryDetailSheet
@@ -106,11 +104,15 @@ import com.example.ui.sheets.AnalyticsKpiDetailSheet
 import com.example.ui.sheets.AnalyticsKpiKind
 import com.example.ui.sheets.BackupDataSheet
 import com.example.ui.sheets.CreditCardPeriodHistorySheet
+import com.example.ui.sheets.GoalDetailSheet
 import com.example.ui.sheets.MovementSheetMode
 import com.example.ui.sheets.NotificationSettingsSheet
 import com.example.ui.sheets.ScheduledDetailSheet
 import com.example.ui.sheets.TransactionDetailSheet
 import com.example.ui.components.BorderedIconButton
+import com.example.ui.components.BottomDockItem
+import com.example.ui.components.FinanRNavigationDrawerSheet
+import com.example.ui.components.FloatingBottomDock
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.SaldoClaroTheme
 import com.example.ui.viewmodel.FinanceViewModel
@@ -123,6 +125,7 @@ const val ROUTE_ACCOUNTS = "accounts"
 const val ROUTE_TRANSACTIONS = "transactions"
 const val ROUTE_SCHEDULED = "scheduled"
 const val ROUTE_ANALYTICS = "analytics"
+const val ROUTE_GOALS = "goals"
 
 private data class NavDestination(
     val route: String,
@@ -134,9 +137,13 @@ private data class NavDestination(
 private val TopDestinations = listOf(
     NavDestination(ROUTE_DASHBOARD, R.string.nav_dashboard, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
     NavDestination(ROUTE_ACCOUNTS, R.string.nav_accounts, Icons.Rounded.AccountBalance, Icons.Outlined.AccountBalance),
-    NavDestination(ROUTE_TRANSACTIONS, R.string.nav_transactions, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong),
-    NavDestination(ROUTE_SCHEDULED, R.string.nav_scheduled, Icons.Rounded.EventRepeat, Icons.Outlined.EventRepeat),
-    NavDestination(ROUTE_ANALYTICS, R.string.nav_analytics, Icons.Rounded.Analytics, Icons.Outlined.Analytics),
+    NavDestination(
+        ROUTE_TRANSACTIONS,
+        R.string.nav_transactions,
+        Icons.AutoMirrored.Rounded.ReceiptLong,
+        Icons.AutoMirrored.Outlined.ReceiptLong,
+    ),
+    NavDestination(ROUTE_GOALS, R.string.nav_goals, Icons.Rounded.Flag, Icons.Outlined.Flag),
 )
 
 private data class MovementSheetRequest(
@@ -164,6 +171,10 @@ private data class CategorySheetRequest(
 
 private data class BudgetSheetRequest(
     val preselectedCategory: CategoryEntity? = null,
+)
+
+private data class GoalSheetRequest(
+    val editing: SavingsGoalEntity? = null,
 )
 
 class MainActivity : ComponentActivity() {
@@ -202,6 +213,7 @@ fun SaldoClaroApp(
     var scheduledSheet by remember { mutableStateOf<ScheduledSheetRequest?>(null) }
     var categorySheet by remember { mutableStateOf<CategorySheetRequest?>(null) }
     var budgetSheet by remember { mutableStateOf<BudgetSheetRequest?>(null) }
+    var goalSheet by remember { mutableStateOf<GoalSheetRequest?>(null) }
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showBackupSheet by remember { mutableStateOf(false) }
 
@@ -212,6 +224,7 @@ fun SaldoClaroApp(
     // Drill-down Detail Sheets
     var detailAccountId by remember { mutableStateOf<Long?>(null) }
     var detailCreditHistoryCardId by remember { mutableStateOf<Long?>(null) }
+    var detailGoalId by remember { mutableStateOf<Long?>(null) }
     var detailTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var detailScheduledId by remember { mutableStateOf<Long?>(null) }
     var detailKpiKind by remember { mutableStateOf<AnalyticsKpiKind?>(null) }
@@ -320,217 +333,239 @@ fun SaldoClaroApp(
         )
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWideScreen = maxWidth >= 680.dp
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-        val fabShape = RoundedCornerShape(18.dp)
-        val fabContent: @Composable () -> Unit = {
-            when (currentRoute) {
-                ROUTE_ACCOUNTS -> ExtendedFloatingActionButton(
-                    onClick = { accountSheet = AccountSheetRequest() },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Cuenta", fontWeight = FontWeight.Bold) },
-                    shape = fabShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .border(1.5.dp, financeColors.activeBorder, fabShape)
-                        .testTag("fab_add_account"),
-                )
-                ROUTE_SCHEDULED -> ExtendedFloatingActionButton(
-                    onClick = { scheduledSheet = ScheduledSheetRequest() },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Programar", fontWeight = FontWeight.Bold) },
-                    shape = fabShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .border(1.5.dp, financeColors.activeBorder, fabShape)
-                        .testTag("fab_add_scheduled"),
-                )
-                ROUTE_ANALYTICS -> ExtendedFloatingActionButton(
-                    onClick = { categorySheet = CategorySheetRequest() },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Categoría", fontWeight = FontWeight.Bold) },
-                    shape = fabShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .border(1.5.dp, financeColors.activeBorder, fabShape)
-                        .testTag("fab_add_category"),
-                )
-                else -> FloatingActionButton(
-                    onClick = { movementSheet = MovementSheetRequest(MovementSheetMode.EXPENSE) },
-                    shape = fabShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .border(1.5.dp, financeColors.activeBorder, fabShape)
-                        .testTag("fab_add_movement"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.cd_add_movement),
-                    )
-                }
-            }
+    fun triggerPrimaryAddAction() {
+        when (currentRoute) {
+            ROUTE_ACCOUNTS -> accountSheet = AccountSheetRequest()
+            ROUTE_SCHEDULED -> scheduledSheet = ScheduledSheetRequest()
+            ROUTE_ANALYTICS -> categorySheet = CategorySheetRequest()
+            ROUTE_GOALS -> goalSheet = GoalSheetRequest()
+            else -> movementSheet = MovementSheetRequest(MovementSheetMode.EXPENSE)
         }
+    }
 
-        val currentTitle = when (currentRoute) {
-            ROUTE_DASHBOARD -> stringResource(R.string.app_name)
-            ROUTE_ACCOUNTS -> "Cuentas, Tarjetas y Préstamos"
-            ROUTE_TRANSACTIONS -> "Movimientos y Calendario"
-            ROUTE_SCHEDULED -> "Pagos e Ingresos Frecuentes"
-            ROUTE_ANALYTICS -> if (analyticsTabMode == AnalyticsTabMode.CATEGORIES) "Categorías y Presupuestos"
-            else "Análisis y Categorías"
-            else -> stringResource(R.string.app_name)
-        }
+    val primaryAddContentDescription = when (currentRoute) {
+        ROUTE_ACCOUNTS -> stringResource(R.string.cd_add_account)
+        ROUTE_SCHEDULED -> stringResource(R.string.cd_add_scheduled)
+        ROUTE_ANALYTICS -> "Agregar categoría"
+        ROUTE_GOALS -> stringResource(R.string.cd_add_goal)
+        else -> stringResource(R.string.cd_add_movement)
+    }
 
-        Row(modifier = Modifier.fillMaxSize()) {
-            if (isWideScreen) {
-                NavigationRail(
-                    modifier = Modifier.fillMaxHeight(),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    TopDestinations.forEach { dest ->
-                        val selected = currentRoute == dest.route
-                        val label = stringResource(dest.labelRes)
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { navigateToTab(dest.route) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                    contentDescription = label,
-                                )
-                            },
-                            label = { Text(label) },
-                            colors = NavigationRailItemDefaults.colors(
-                                indicatorColor = financeColors.raisedSurface,
-                                selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                            modifier = Modifier.testTag("nav_rail_${dest.route}"),
-                        )
-                    }
-                }
-                VerticalDivider(color = financeColors.subtleBorder)
-            }
+    val primaryAddTestTag = when (currentRoute) {
+        ROUTE_ACCOUNTS -> "fab_add_account"
+        ROUTE_SCHEDULED -> "fab_add_scheduled"
+        ROUTE_ANALYTICS -> "fab_add_category"
+        ROUTE_GOALS -> "fab_add_goal"
+        else -> "fab_add_movement"
+    }
 
-            Scaffold(
-                modifier = Modifier.weight(1f),
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                topBar = {
-                    Column {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = currentTitle,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            actions = {
-                                BorderedIconButton(
-                                    icon = Icons.Rounded.ImportExport,
-                                    contentDescription = stringResource(R.string.cd_backup_data),
-                                    onClick = { showBackupSheet = true },
-                                    buttonSize = 36.dp,
-                                    iconSize = 18.dp,
-                                    modifier = Modifier.testTag("topbar_backup_button"),
-                                )
-                                BorderedIconButton(
-                                    icon = Icons.Rounded.NotificationsActive,
-                                    contentDescription = "Recordatorios de pago",
-                                    onClick = { showNotificationSettings = true },
-                                    buttonSize = 36.dp,
-                                    iconSize = 18.dp,
-                                    modifier = Modifier.testTag("topbar_notifications_button"),
-                                )
-                                if (currentRoute != ROUTE_ANALYTICS || analyticsTabMode != AnalyticsTabMode.CATEGORIES) {
-                                    BorderedIconButton(
-                                        icon = Icons.Rounded.Category,
-                                        contentDescription = "Categorías y presupuestos",
-                                        onClick = {
-                                            analyticsTabMode = AnalyticsTabMode.CATEGORIES
-                                            navigateToTab(ROUTE_ANALYTICS)
-                                        },
-                                        buttonSize = 36.dp,
-                                        iconSize = 18.dp,
-                                        modifier = Modifier.testTag("topbar_categories_shortcut"),
-                                    )
-                                }
-                                if (currentRoute != ROUTE_TRANSACTIONS) {
-                                    BorderedIconButton(
-                                        icon = Icons.Rounded.CalendarMonth,
-                                        contentDescription = "Abrir calendario de flujo diario",
-                                        onClick = {
-                                            transactionsViewMode = TransactionsViewMode.CALENDAR
-                                            navigateToTab(ROUTE_TRANSACTIONS)
-                                        },
-                                        buttonSize = 36.dp,
-                                        iconSize = 18.dp,
-                                        modifier = Modifier.testTag("topbar_calendar_shortcut"),
-                                    )
-                                }
-                                Spacer(Modifier.width(4.dp))
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background,
-                            ),
-                        )
-                        HorizontalDivider(color = financeColors.subtleBorder)
-                    }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            FinanRNavigationDrawerSheet(
+                currentRoute = currentRoute,
+                isCategoriesTabSelected = analyticsTabMode == AnalyticsTabMode.CATEGORIES,
+                onCloseDrawer = { appScope.launch { drawerState.close() } },
+                onOpenAnalytics = {
+                    analyticsTabMode = AnalyticsTabMode.ANALYTICS
+                    appScope.launch { drawerState.close() }
+                    navigateToTab(ROUTE_ANALYTICS)
                 },
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                floatingActionButton = fabContent,
-                bottomBar = {
-                    if (!isWideScreen) {
-                        Column {
-                            HorizontalDivider(color = financeColors.interactiveBorder)
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                tonalElevation = 0.dp,
-                            ) {
-                                TopDestinations.forEach { dest ->
-                                    val selected = currentRoute == dest.route
-                                    val label = stringResource(dest.labelRes)
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { navigateToTab(dest.route) },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                                contentDescription = label,
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                            )
-                                        },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            indicatorColor = financeColors.raisedSurface,
-                                            selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ),
-                                        modifier = Modifier.testTag("nav_bar_${dest.route}"),
+                onOpenScheduledPayments = {
+                    appScope.launch { drawerState.close() }
+                    navigateToTab(ROUTE_SCHEDULED)
+                },
+                onOpenCategories = {
+                    analyticsTabMode = AnalyticsTabMode.CATEGORIES
+                    appScope.launch { drawerState.close() }
+                    navigateToTab(ROUTE_ANALYTICS)
+                },
+                onOpenBackup = {
+                    appScope.launch { drawerState.close() }
+                    showBackupSheet = true
+                },
+                onOpenNotifications = {
+                    appScope.launch { drawerState.close() }
+                    showNotificationSettings = true
+                },
+            )
+        },
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWideScreen = maxWidth >= 680.dp
+
+            val fabShape = RoundedCornerShape(18.dp)
+            val fabContent: @Composable () -> Unit = {
+                when (currentRoute) {
+                    ROUTE_ACCOUNTS -> ExtendedFloatingActionButton(
+                        onClick = ::triggerPrimaryAddAction,
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Cuenta", fontWeight = FontWeight.Bold) },
+                        shape = fabShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .border(1.5.dp, financeColors.activeBorder, fabShape)
+                            .testTag(primaryAddTestTag),
+                    )
+                    ROUTE_SCHEDULED -> ExtendedFloatingActionButton(
+                        onClick = ::triggerPrimaryAddAction,
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Programar", fontWeight = FontWeight.Bold) },
+                        shape = fabShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .border(1.5.dp, financeColors.activeBorder, fabShape)
+                            .testTag(primaryAddTestTag),
+                    )
+                    ROUTE_ANALYTICS -> ExtendedFloatingActionButton(
+                        onClick = ::triggerPrimaryAddAction,
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Categoría", fontWeight = FontWeight.Bold) },
+                        shape = fabShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .border(1.5.dp, financeColors.activeBorder, fabShape)
+                            .testTag(primaryAddTestTag),
+                    )
+                    ROUTE_GOALS -> ExtendedFloatingActionButton(
+                        onClick = ::triggerPrimaryAddAction,
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Meta", fontWeight = FontWeight.Bold) },
+                        shape = fabShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .border(1.5.dp, financeColors.activeBorder, fabShape)
+                            .testTag(primaryAddTestTag),
+                    )
+                    else -> FloatingActionButton(
+                        onClick = ::triggerPrimaryAddAction,
+                        shape = fabShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .border(1.5.dp, financeColors.activeBorder, fabShape)
+                            .testTag(primaryAddTestTag),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = primaryAddContentDescription,
+                        )
+                    }
+                }
+            }
+
+            val currentTitle = when (currentRoute) {
+                ROUTE_DASHBOARD -> stringResource(R.string.app_name)
+                ROUTE_ACCOUNTS -> "Cuentas, Tarjetas y Préstamos"
+                ROUTE_TRANSACTIONS -> "Movimientos y Calendario"
+                ROUTE_SCHEDULED -> "Pagos e Ingresos Frecuentes"
+                ROUTE_GOALS -> "Metas de Ahorro"
+                ROUTE_ANALYTICS -> if (analyticsTabMode == AnalyticsTabMode.CATEGORIES) "Categorías y Presupuestos"
+                else "Análisis Financiero"
+                else -> stringResource(R.string.app_name)
+            }
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (isWideScreen) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        TopDestinations.forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            val label = stringResource(dest.labelRes)
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateToTab(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = label,
                                     )
-                                }
-                            }
+                                },
+                                label = { Text(label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    indicatorColor = financeColors.raisedSurface,
+                                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                                modifier = Modifier.testTag("nav_rail_${dest.route}"),
+                            )
                         }
                     }
-                },
-            ) { innerPadding ->
+                    VerticalDivider(color = financeColors.subtleBorder)
+                }
+
+                Scaffold(
+                    modifier = Modifier.weight(1f),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    topBar = {
+                        Column {
+                            TopAppBar(
+                                navigationIcon = {
+                                    Box(modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
+                                        BorderedIconButton(
+                                            icon = Icons.Rounded.Menu,
+                                            contentDescription = "Abrir menú",
+                                            onClick = { appScope.launch { drawerState.open() } },
+                                            buttonSize = 38.dp,
+                                            iconSize = 20.dp,
+                                            modifier = Modifier.testTag("topbar_menu_button"),
+                                        )
+                                    }
+                                },
+                                title = {
+                                    Text(
+                                        text = currentTitle,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = MaterialTheme.colorScheme.background,
+                                ),
+                            )
+                            HorizontalDivider(color = financeColors.subtleBorder)
+                        }
+                    },
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    floatingActionButton = {
+                        if (isWideScreen) {
+                            fabContent()
+                        }
+                    },
+                    bottomBar = {
+                        if (!isWideScreen) {
+                            val dockItems = TopDestinations.map { dest ->
+                                BottomDockItem(
+                                    route = dest.route,
+                                    label = stringResource(dest.labelRes),
+                                    selectedIcon = dest.selectedIcon,
+                                    unselectedIcon = dest.unselectedIcon,
+                                )
+                            }
+                            FloatingBottomDock(
+                                items = dockItems,
+                                currentRoute = currentRoute,
+                                onSelectRoute = ::navigateToTab,
+                                onPrimaryAddClick = ::triggerPrimaryAddAction,
+                                addContentDescription = primaryAddContentDescription,
+                                addTestTag = primaryAddTestTag,
+                            )
+                        }
+                    },
+                ) { innerPadding ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -562,6 +597,8 @@ fun SaldoClaroApp(
                                     navigateToTab(ROUTE_TRANSACTIONS)
                                 },
                                 onNavigateToScheduled = { navigateToTab(ROUTE_SCHEDULED) },
+                                onNavigateToGoals = { navigateToTab(ROUTE_GOALS) },
+                                onGoalClick = { goalId -> detailGoalId = goalId },
                                 onPayScheduledNow = viewModel::executeScheduledPaymentNow,
                                 onAccountClick = { acc -> detailAccountId = acc.id },
                                 onScheduledClick = { item -> detailScheduledId = item.id },
@@ -602,6 +639,7 @@ fun SaldoClaroApp(
                                 onScheduledClick = { item -> detailScheduledId = item.id },
                                 onExecuteScheduledNow = viewModel::executeScheduledPaymentNow,
                                 onAccountClick = { acc -> detailAccountId = acc.id },
+                                onGoalClick = { goalId -> detailGoalId = goalId },
                             )
                         }
                         composable(ROUTE_SCHEDULED) {
@@ -636,10 +674,22 @@ fun SaldoClaroApp(
                                 onOpenBackup = { showBackupSheet = true },
                             )
                         }
+                        composable(ROUTE_GOALS) {
+                            GoalsScreen(
+                                state = state,
+                                onCreateGoal = { goalSheet = GoalSheetRequest() },
+                                onGoalClick = { goalId -> detailGoalId = goalId },
+                                onOpenCalendar = {
+                                    transactionsViewMode = TransactionsViewMode.CALENDAR
+                                    navigateToTab(ROUTE_TRANSACTIONS)
+                                },
+                            )
+                        }
                     }
                 }
             }
         }
+    }
     }
 
     // Detail Modal Sheets
@@ -883,6 +933,82 @@ fun SaldoClaroApp(
             onDismiss = { showNotificationSettings = false },
             onStatusMessage = { msg ->
                 appScope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+        )
+    }
+
+    detailGoalId?.let { goalId ->
+        val summary = state.goalSummaries.firstOrNull { it.goal.id == goalId }
+        if (summary != null) {
+            GoalDetailSheet(
+                summary = summary,
+                allAccounts = state.accounts,
+                hideBalances = state.hideBalances,
+                onDismiss = { detailGoalId = null },
+                onEditGoal = {
+                    detailGoalId = null
+                    goalSheet = GoalSheetRequest(editing = summary.goal)
+                },
+                onDeleteGoal = {
+                    viewModel.deleteSavingsGoal(summary.goal)
+                    detailGoalId = null
+                },
+                onSetClosed = { closed ->
+                    viewModel.setSavingsGoalClosed(summary.goal, closed)
+                },
+                onAccountClick = { acc ->
+                    detailGoalId = null
+                    detailAccountId = acc.id
+                },
+                onOpenCalendar = {
+                    detailGoalId = null
+                    transactionsViewMode = TransactionsViewMode.CALENDAR
+                    navigateToTab(ROUTE_TRANSACTIONS)
+                },
+                onAddContribution = { dateMs, amount, note ->
+                    viewModel.addGoalContribution(summary.goal.id, dateMs, amount, note)
+                },
+                onUpdateContribution = { contribId, dateMs, amount, note ->
+                    viewModel.updateGoalContribution(contribId, dateMs, amount, note)
+                },
+                onDeleteContribution = { contribId ->
+                    viewModel.deleteGoalContribution(contribId)
+                },
+                onMarkContributionPaid = { contribId, actualAmt, paidDateMs, fundingMode, srcAccId, note ->
+                    viewModel.markGoalContributionPaid(
+                        contributionId = contribId,
+                        actualAmount = actualAmt,
+                        paidDateMillis = paidDateMs,
+                        fundingMode = fundingMode,
+                        sourceAccountId = srcAccId,
+                        note = note,
+                    )
+                },
+                onUnmarkContributionPaid = { contribId ->
+                    viewModel.unmarkGoalContributionPaid(contribId)
+                },
+            )
+        } else {
+            detailGoalId = null
+        }
+    }
+
+    goalSheet?.let { req ->
+        val existingContribs = req.editing?.id?.let { gid ->
+            state.goalContributions.filter { it.goalId == gid }
+        }.orEmpty()
+        AddGoalSheet(
+            accounts = state.accounts,
+            editingGoal = req.editing,
+            existingContributions = existingContribs,
+            hideBalances = state.hideBalances,
+            onDismiss = { goalSheet = null },
+            onCreateAccountFirst = { suggestedType ->
+                accountSheet = AccountSheetRequest(initialType = suggestedType)
+            },
+            onSave = { goal, drafts ->
+                viewModel.saveSavingsGoalWithSchedule(goal, drafts)
+                goalSheet = null
             },
         )
     }

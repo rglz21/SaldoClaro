@@ -9,7 +9,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.AccountEntity
 import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
+import com.example.data.model.GoalContributionEntity
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 
@@ -21,8 +23,10 @@ import com.example.data.model.TransactionEntity
         ScheduledPaymentEntity::class,
         CategoryEntity::class,
         BudgetEntity::class,
+        SavingsGoalEntity::class,
+        GoalContributionEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -55,6 +59,45 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `savings_goals` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `targetAmount` REAL NOT NULL,
+                        `accountId` INTEGER NOT NULL,
+                        `frequency` TEXT NOT NULL,
+                        `defaultContributionAmount` REAL NOT NULL,
+                        `isVariableAmount` INTEGER NOT NULL,
+                        `startDateMillis` INTEGER,
+                        `endDateMillis` INTEGER,
+                        `isClosed` INTEGER NOT NULL,
+                        `closedAtMillis` INTEGER,
+                        `notes` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `goal_contributions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `goalId` INTEGER NOT NULL,
+                        `scheduledDateMillis` INTEGER NOT NULL,
+                        `plannedAmount` REAL NOT NULL,
+                        `isPaid` INTEGER NOT NULL,
+                        `paidAmount` REAL NOT NULL,
+                        `paidDateMillis` INTEGER,
+                        `linkedTransactionId` INTEGER,
+                        `note` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): FinanceDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -62,7 +105,7 @@ abstract class FinanceDatabase : RoomDatabase() {
                     FinanceDatabase::class.java,
                     "saldoclaro_finance.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance

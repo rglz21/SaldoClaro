@@ -9,7 +9,9 @@ import androidx.room.Update
 import com.example.data.model.AccountEntity
 import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
+import com.example.data.model.GoalContributionEntity
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import kotlinx.coroutines.flow.Flow
@@ -181,4 +183,63 @@ interface FinanceDao {
 
     @Query("DELETE FROM accounts")
     suspend fun deleteAllAccounts()
+
+    // --- Savings Goals & Contributions ---
+
+    @Query("SELECT * FROM savings_goals ORDER BY isClosed ASC, createdAt DESC")
+    fun observeSavingsGoals(): Flow<List<SavingsGoalEntity>>
+
+    @Query("SELECT * FROM savings_goals ORDER BY id ASC")
+    suspend fun getAllSavingsGoalsOnce(): List<SavingsGoalEntity>
+
+    @Query("SELECT * FROM savings_goals WHERE id = :id LIMIT 1")
+    suspend fun getSavingsGoalById(id: Long): SavingsGoalEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavingsGoal(goal: SavingsGoalEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSavingsGoals(goals: List<SavingsGoalEntity>)
+
+    @Update
+    suspend fun updateSavingsGoal(goal: SavingsGoalEntity)
+
+    @Query("DELETE FROM savings_goals WHERE id = :id")
+    suspend fun deleteSavingsGoalById(id: Long)
+
+    @Query("DELETE FROM savings_goals")
+    suspend fun deleteAllSavingsGoals()
+
+    @Query("SELECT * FROM goal_contributions ORDER BY scheduledDateMillis ASC, id ASC")
+    fun observeGoalContributions(): Flow<List<GoalContributionEntity>>
+
+    @Query("SELECT * FROM goal_contributions ORDER BY id ASC")
+    suspend fun getAllGoalContributionsOnce(): List<GoalContributionEntity>
+
+    @Query("SELECT * FROM goal_contributions WHERE goalId = :goalId ORDER BY scheduledDateMillis ASC, id ASC")
+    suspend fun getContributionsForGoalOnce(goalId: Long): List<GoalContributionEntity>
+
+    @Query("SELECT * FROM goal_contributions WHERE id = :id LIMIT 1")
+    suspend fun getGoalContributionById(id: Long): GoalContributionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGoalContribution(contribution: GoalContributionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGoalContributions(contributions: List<GoalContributionEntity>)
+
+    @Update
+    suspend fun updateGoalContribution(contribution: GoalContributionEntity)
+
+    @Query("DELETE FROM goal_contributions WHERE id = :id")
+    suspend fun deleteGoalContributionById(id: Long)
+
+    @Query("DELETE FROM goal_contributions WHERE goalId = :goalId")
+    suspend fun deleteContributionsForGoal(goalId: Long)
+
+    @Query("DELETE FROM goal_contributions WHERE goalId = :goalId AND isPaid = 0")
+    suspend fun deletePendingContributionsForGoal(goalId: Long)
+
+    @Query("DELETE FROM goal_contributions")
+    suspend fun deleteAllGoalContributions()
 }

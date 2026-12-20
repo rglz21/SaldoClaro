@@ -243,6 +243,7 @@ object PaymentNotificationManager {
         ProjectedEventKind.CARD_CUTOFF -> prefs.notifyCardCutoffs
         ProjectedEventKind.CARD_PAYMENT_DUE -> prefs.notifyCardDueDates
         ProjectedEventKind.BANK_LOAN_PAYMENT, ProjectedEventKind.LENT_LOAN_COLLECTION -> prefs.notifyLoanPayments
+        ProjectedEventKind.GOAL_CONTRIBUTION -> prefs.notifyBillsAndSubscriptions && !event.isGoalContributionPaid
     }
 
     private fun buildNotificationTitle(event: ProjectedCalendarEvent): String {
@@ -259,6 +260,7 @@ object PaymentNotificationManager {
             ProjectedEventKind.CARD_PAYMENT_DUE -> "Hoy vence pago de tarjeta: ${event.accountName}$amountPart"
             ProjectedEventKind.BANK_LOAN_PAYMENT -> "Hoy vence cuota de préstamo: ${event.accountName}$amountPart"
             ProjectedEventKind.LENT_LOAN_COLLECTION -> "Hoy toca cobro de préstamo: ${event.accountName}$amountPart"
+            ProjectedEventKind.GOAL_CONTRIBUTION -> "Hoy toca aporte a meta: ${event.title}$amountPart"
         }
     }
 

@@ -8,12 +8,16 @@ import com.example.data.local.InitialDataSeeder
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.CategoryEntity
+import com.example.data.model.GoalContributionEntity
+import com.example.data.model.GoalContributionFundingMode
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.notifications.PaymentNotificationManager
 import com.example.util.DateMath
+import com.example.util.PlannedContributionDraft
 import kotlinx.coroutines.flow.Flow
 import kotlin.math.max
 
@@ -25,6 +29,8 @@ class FinanceRepository(private val database: FinanceDatabase) {
     val installmentPlans: Flow<List<InstallmentPlanEntity>> = dao.observeInstallmentPlans()
     val scheduledPayments: Flow<List<ScheduledPaymentEntity>> = dao.observeScheduledPayments()
     val categories: Flow<List<CategoryEntity>> = dao.observeCategories()
+    val savingsGoals: Flow<List<SavingsGoalEntity>> = dao.observeSavingsGoals()
+    val goalContributions: Flow<List<GoalContributionEntity>> = dao.observeGoalContributions()
 
     suspend fun ensureSeeded(context: Context) {
         InitialDataSeeder.seedIfNeeded(context, database)
@@ -730,6 +736,275 @@ class FinanceRepository(private val database: FinanceDatabase) {
         dao.deleteCategoryById(categoryId)
     }
 
+    // --- Savings Goals & Contributions ---
+
+    suspend fun saveSavingsGoalWithSchedule(
+        goal: SavingsGoalEntity,
+        drafts: List<PlannedContributionDraft>,
+    ): Long {
+        val cleanName = goal.name.trim()
+        require(cleanName.isNotEmpty()) { "Ingresa un nombre para la meta" }
+        val account = dao.getAccountById(goal.accountId)
+            ?: error("Selecciona una cuenta válida para guardar el ahorro")
+        require(account.accountType.isLiquidAsset) {
+            "Selecciona una cuenta de ahorro, débito o efectivo"
+        }
+
+        val normalizedStart = goal.startDateMillis?.let { DateMath.startOfDay(it) + 43_200_000L }
+        val normalizedEnd = goal.endDateMillis?.let { DateMath.startOfDay(it) + 43_200_000L }
+        if (normalizedStart != null && normalizedEnd != null) {
+            require(normalizedEnd >= normalizedStart) {
+                "La fecha final debe ser igual o posterior a la fecha de inicio"
+            }
+        }
+
+        val computedTarget = if (goal.targetAmount > 0.0) {
+            goal.targetAmount
+        } else {
+            drafts.sumOf { if (it.isPaid && it.paidAmount > 0.0) it.paidAmount else max(0.0, it.plannedAmount) }
+        }
+
+        return database.withTransaction {
+            val cleanGoal = goal.copy(
+                name = cleanName,
+                targetAmount = max(0.0, computedTarget),
+                startDateMillis = normalizedStart,
+                endDateMillis = normalizedEnd,
+                notes = goal.notes.trim(),
+            )
+            val goalId = if (cleanGoal.id == 0L) {
+                dao.insertSavingsGoal(cleanGoal)
+            } else {
+                dao.updateSavingsGoal(cleanGoal)
+                cleanGoal.id
+            }
+
+            if (cleanGoal.id == 0L) {
+                val entities = drafts.map { d ->
+                    GoalContributionEntity(
+                        goalId = goalId,
+                        scheduledDateMillis = DateMath.startOfDay(d.scheduledDateMillis) + 43_200_000L,
+                        plannedAmount = max(0.0, d.plannedAmount),
+                        isPaid = d.isPaid,
+                        paidAmount = if (d.isPaid) max(0.0, d.paidAmount) else 0.0,
+                        paidDateMillis = d.paidDateMillis,
+                        linkedTransactionId = d.linkedTransactionId,
+                        note = d.note.trim(),
+                    )
+                }
+                if (entities.isNotEmpty()) {
+                    dao.insertGoalContributions(entities)
+                }
+            } else {
+                // Preserve paid contributions intact; replace pending ones with the updated schedule drafts
+                dao.deletePendingContributionsForGoal(goalId)
+                val pendingEntities = drafts.filter { !it.isPaid }.map { d ->
+                    GoalContributionEntity(
+                        id = 0L,
+                        goalId = goalId,
+                        scheduledDateMillis = DateMath.startOfDay(d.scheduledDateMillis) + 43_200_000L,
+                        plannedAmount = max(0.0, d.plannedAmount),
+                        isPaid = false,
+                        paidAmount = 0.0,
+                        paidDateMillis = null,
+                        linkedTransactionId = null,
+                        note = d.note.trim(),
+                    )
+                }
+                if (pendingEntities.isNotEmpty()) {
+                    dao.insertGoalContributions(pendingEntities)
+                }
+            }
+            goalId
+        }
+    }
+
+    suspend fun addGoalContribution(
+        goalId: Long,
+        scheduledDateMillis: Long,
+        plannedAmount: Double,
+        note: String = "",
+    ): Long {
+        require(plannedAmount > 0.0) { "El monto del aporte debe ser mayor a 0" }
+        val goal = dao.getSavingsGoalById(goalId) ?: error("Meta no encontrada")
+        require(!goal.isClosed) { "Reabre la meta para agregar nuevos aportes" }
+        return dao.insertGoalContribution(
+            GoalContributionEntity(
+                goalId = goalId,
+                scheduledDateMillis = DateMath.startOfDay(scheduledDateMillis) + 43_200_000L,
+                plannedAmount = plannedAmount,
+                note = note.trim(),
+            )
+        )
+    }
+
+    suspend fun updateGoalContribution(
+        contributionId: Long,
+        scheduledDateMillis: Long,
+        plannedAmount: Double,
+        note: String = "",
+    ) {
+        require(plannedAmount > 0.0) { "El monto del aporte debe ser mayor a 0" }
+        val existing = dao.getGoalContributionById(contributionId) ?: error("Aporte no encontrado")
+        dao.updateGoalContribution(
+            existing.copy(
+                scheduledDateMillis = DateMath.startOfDay(scheduledDateMillis) + 43_200_000L,
+                plannedAmount = plannedAmount,
+                note = note.trim(),
+            )
+        )
+    }
+
+    suspend fun deleteGoalContribution(contributionId: Long) {
+        database.withTransaction {
+            val existing = dao.getGoalContributionById(contributionId) ?: return@withTransaction
+            if (existing.isPaid && existing.linkedTransactionId != null) {
+                rollbackLinkedGoalTransaction(existing.linkedTransactionId)
+            }
+            dao.deleteGoalContributionById(contributionId)
+        }
+    }
+
+    suspend fun markGoalContributionPaid(
+        contributionId: Long,
+        actualAmount: Double,
+        paidDateMillis: Long = System.currentTimeMillis(),
+        fundingMode: GoalContributionFundingMode = GoalContributionFundingMode.RECORD_ONLY,
+        sourceAccountId: Long? = null,
+        note: String = "",
+    ) {
+        require(actualAmount > 0.0) { "El monto del aporte debe ser mayor a 0" }
+        database.withTransaction {
+            val existing = dao.getGoalContributionById(contributionId) ?: error("Aporte no encontrado")
+            if (existing.isPaid) return@withTransaction
+            val goal = dao.getSavingsGoalById(existing.goalId) ?: error("Meta no encontrada")
+            val destAccount = dao.getAccountById(goal.accountId) ?: error("Cuenta de la meta no encontrada")
+
+            val cleanNote = note.trim().ifEmpty { existing.note }
+            var linkedTxId: Long? = null
+
+            when (fundingMode) {
+                GoalContributionFundingMode.TRANSFER_FROM_ACCOUNT -> {
+                    val srcId = sourceAccountId ?: error("Selecciona la cuenta desde la que transferirás")
+                    require(srcId != destAccount.id) {
+                        "La cuenta origen debe ser distinta a la cuenta destino de la meta"
+                    }
+                    val srcAccount = dao.getAccountById(srcId) ?: error("Cuenta origen no encontrada")
+                    val newSrcBal = computeTransferSourceBalance(srcAccount.balance, srcAccount.accountType, actualAmount)
+                    val newDstBal = computeTransferDestinationBalance(destAccount.balance, destAccount.accountType, actualAmount)
+                    dao.updateAccount(srcAccount.copy(balance = newSrcBal))
+                    dao.updateAccount(destAccount.copy(balance = newDstBal))
+                    linkedTxId = dao.insertTransaction(
+                        TransactionEntity(
+                            title = "Aporte meta · ${goal.name}",
+                            amount = actualAmount,
+                            type = TransactionType.TRANSFER.name,
+                            category = "Transferencia",
+                            accountId = srcAccount.id,
+                            destinationAccountId = destAccount.id,
+                            dateMillis = paidDateMillis,
+                            note = cleanNote.ifBlank { "Aporte a meta de ahorro \"${goal.name}\"" },
+                        )
+                    )
+                }
+
+                GoalContributionFundingMode.DEPOSIT_INCOME -> {
+                    val newDstBal = computeNewBalanceForSingle(
+                        currentBalance = destAccount.balance,
+                        accountType = destAccount.accountType,
+                        transactionType = TransactionType.INCOME,
+                        amount = actualAmount,
+                    )
+                    dao.updateAccount(destAccount.copy(balance = newDstBal))
+                    linkedTxId = dao.insertTransaction(
+                        TransactionEntity(
+                            title = "Aporte meta · ${goal.name}",
+                            amount = actualAmount,
+                            type = TransactionType.INCOME.name,
+                            category = "Ahorro / Meta",
+                            accountId = destAccount.id,
+                            dateMillis = paidDateMillis,
+                            note = cleanNote.ifBlank { "Depósito para meta de ahorro \"${goal.name}\"" },
+                        )
+                    )
+                }
+
+                GoalContributionFundingMode.RECORD_ONLY -> Unit
+            }
+
+            dao.updateGoalContribution(
+                existing.copy(
+                    isPaid = true,
+                    paidAmount = actualAmount,
+                    paidDateMillis = paidDateMillis,
+                    linkedTransactionId = linkedTxId,
+                    note = cleanNote,
+                )
+            )
+        }
+    }
+
+    suspend fun unmarkGoalContributionPaid(contributionId: Long) {
+        database.withTransaction {
+            val existing = dao.getGoalContributionById(contributionId) ?: return@withTransaction
+            if (!existing.isPaid) return@withTransaction
+            existing.linkedTransactionId?.let { txId ->
+                rollbackLinkedGoalTransaction(txId)
+            }
+            dao.updateGoalContribution(
+                existing.copy(
+                    isPaid = false,
+                    paidAmount = 0.0,
+                    paidDateMillis = null,
+                    linkedTransactionId = null,
+                )
+            )
+        }
+    }
+
+    suspend fun setSavingsGoalClosed(goalId: Long, closed: Boolean) {
+        val goal = dao.getSavingsGoalById(goalId) ?: error("Meta no encontrada")
+        dao.updateSavingsGoal(
+            goal.copy(
+                isClosed = closed,
+                closedAtMillis = if (closed) System.currentTimeMillis() else null,
+            )
+        )
+    }
+
+    suspend fun deleteSavingsGoal(goalId: Long) {
+        database.withTransaction {
+            dao.deleteContributionsForGoal(goalId)
+            dao.deleteSavingsGoalById(goalId)
+        }
+    }
+
+    private suspend fun rollbackLinkedGoalTransaction(txId: Long) {
+        val tx = dao.getTransactionById(txId) ?: return
+        when (tx.transactionType) {
+            TransactionType.INCOME, TransactionType.EXPENSE -> {
+                val acc = dao.getAccountById(tx.accountId)
+                if (acc != null) {
+                    val reverted = revertSingleBalance(acc.balance, acc.accountType, tx.transactionType, tx.amount)
+                    dao.updateAccount(acc.copy(balance = reverted))
+                }
+            }
+            TransactionType.TRANSFER -> {
+                val src = dao.getAccountById(tx.accountId)
+                val dst = tx.destinationAccountId?.let { dao.getAccountById(it) }
+                if (src != null) {
+                    val revertedSrc = revertTransferSourceBalance(src.balance, src.accountType, tx.amount)
+                    dao.updateAccount(src.copy(balance = revertedSrc))
+                }
+                if (dst != null) {
+                    val revertedDst = revertTransferDestinationBalance(dst.balance, dst.accountType, tx.amount)
+                    dao.updateAccount(dst.copy(balance = revertedDst))
+                }
+            }
+        }
+        dao.deleteTransactionById(tx.id)
+    }
+
     // --- Full Backup & Restore ---
 
     suspend fun createBackupSnapshot(context: Context): FinanceBackupSnapshot {
@@ -742,6 +1017,8 @@ class FinanceRepository(private val database: FinanceDatabase) {
                 scheduledPayments = dao.getAllScheduledPaymentsOnce(),
                 categories = dao.getAllCategoriesOnce(),
                 budgets = dao.getAllBudgetsOnce(),
+                savingsGoals = dao.getAllSavingsGoalsOnce(),
+                goalContributions = dao.getAllGoalContributionsOnce(),
                 notificationPreferences = PaymentNotificationManager.getPreferences(context),
             )
         }
@@ -750,6 +1027,8 @@ class FinanceRepository(private val database: FinanceDatabase) {
 
     suspend fun restoreBackupSnapshot(context: Context, snapshot: FinanceBackupSnapshot) {
         database.withTransaction {
+            dao.deleteAllGoalContributions()
+            dao.deleteAllSavingsGoals()
             dao.deleteAllTransactions()
             dao.deleteAllInstallmentPlans()
             dao.deleteAllScheduledPayments()
@@ -774,6 +1053,12 @@ class FinanceRepository(private val database: FinanceDatabase) {
             }
             if (snapshot.transactions.isNotEmpty()) {
                 dao.insertTransactions(snapshot.transactions)
+            }
+            if (snapshot.savingsGoals.isNotEmpty()) {
+                dao.insertSavingsGoals(snapshot.savingsGoals)
+            }
+            if (snapshot.goalContributions.isNotEmpty()) {
+                dao.insertGoalContributions(snapshot.goalContributions)
             }
         }
         InitialDataSeeder.markAsSeeded(context)

@@ -104,6 +104,39 @@ data class BudgetEntity(
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
+@Entity(tableName = "savings_goals")
+data class SavingsGoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val targetAmount: Double = 0.0,
+    val accountId: Long,
+    val frequency: String = GoalContributionFrequency.MONTHLY.name,
+    val defaultContributionAmount: Double = 0.0,
+    val isVariableAmount: Boolean = false,
+    val startDateMillis: Long? = null,
+    val endDateMillis: Long? = null,
+    val isClosed: Boolean = false,
+    val closedAtMillis: Long? = null,
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val contributionFrequency: GoalContributionFrequency
+        get() = GoalContributionFrequency.fromName(frequency)
+}
+
+@Entity(tableName = "goal_contributions")
+data class GoalContributionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val goalId: Long,
+    val scheduledDateMillis: Long,
+    val plannedAmount: Double,
+    val isPaid: Boolean = false,
+    val paidAmount: Double = 0.0,
+    val paidDateMillis: Long? = null,
+    val linkedTransactionId: Long? = null,
+    val note: String = "",
+)
+
 /**
  * Resolves either a legacy FinanceCategory enum name (e.g. "FOOD") or a custom category name ("Restaurantes")
  * into its user-facing Spanish display name.

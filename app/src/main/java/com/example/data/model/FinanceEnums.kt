@@ -117,3 +117,36 @@ enum class AnalyticsGranularity(val labelEs: String) {
     WEEK("Por semana"),
     MONTH("Por mes"),
 }
+
+enum class GoalContributionFrequency(val labelEs: String, val shortLabelEs: String) {
+    WEEKLY("Semanal", "Semanal"),
+    BIWEEKLY("Quincenal", "Quincenal"),
+    MONTHLY("Mensual", "Mensual");
+
+    companion object {
+        fun fromName(name: String): GoalContributionFrequency =
+            entries.firstOrNull { it.name == name } ?: MONTHLY
+    }
+}
+
+enum class GoalFilterMode(val labelEs: String) {
+    ALL("Todas"),
+    OPEN("Abiertas"),
+    CLOSED("Cerradas"),
+}
+
+enum class GoalContributionFundingMode(val labelEs: String, val descriptionEs: String) {
+    TRANSFER_FROM_ACCOUNT(
+        "Transferir desde otra cuenta",
+        "Descuenta de la cuenta origen y suma a la cuenta de la meta"
+    ),
+    DEPOSIT_INCOME(
+        "Registrar como depósito/ingreso",
+        "Suma el dinero directamente a la cuenta de la meta"
+    ),
+    RECORD_ONLY(
+        "Solo marcar aporte",
+        "Registra el avance en la meta sin alterar saldos bancarios"
+    ),
+}
+

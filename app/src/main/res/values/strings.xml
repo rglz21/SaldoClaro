@@ -7,6 +7,7 @@
     <string name="nav_transactions">Movimientos</string>
     <string name="nav_scheduled">Pagos</string>
     <string name="nav_analytics">Análisis</string>
+    <string name="nav_goals">Metas</string>
 
     <!-- Common Actions -->
     <string name="action_save">Guardar</string>
@@ -29,6 +30,7 @@
     <string name="cd_add_account">Agregar cuenta o tarjeta</string>
     <string name="cd_add_scheduled">Programar pago o suscripción</string>
     <string name="cd_add_budget">Configurar presupuesto</string>
+    <string name="cd_add_goal">Crear nueva meta de ahorro</string>
     <string name="cd_hero_background">Patrón decorativo del resumen financiero</string>
     <string name="cd_toggle_privacy">Ocultar o mostrar saldos</string>
     <string name="cd_back">Volver</string>

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -39,6 +40,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -87,6 +89,8 @@ fun DashboardScreen(
     onNavigateToTransactions: () -> Unit,
     onNavigateToCalendar: () -> Unit,
     onNavigateToScheduled: () -> Unit,
+    onNavigateToGoals: () -> Unit = {},
+    onGoalClick: (Long) -> Unit = {},
     onPayScheduledNow: (ScheduledPaymentEntity) -> Unit,
     onAccountClick: (AccountEntity) -> Unit,
     onScheduledClick: (ScheduledPaymentEntity) -> Unit,
@@ -97,6 +101,7 @@ fun DashboardScreen(
     val accountMap = state.accounts.associateBy { it.id }
     val categoryMap = state.categories.associateBy { it.name.lowercase(Locale.ROOT) }
     val activeUpcoming = state.scheduledPayments.filter { it.isActive }.take(3)
+    val openGoals = state.goalSummaries.filter { !it.goal.isClosed }.take(2)
     val recentTransactions = state.transactions.take(5)
 
     LazyColumn(
@@ -201,6 +206,143 @@ fun DashboardScreen(
                         onOpenMovementSheet(MovementSheetMode.TRANSFER, defaultSource, summary.card.id)
                     },
                 )
+            }
+        }
+
+        // Savings Goals Summary Section
+        item {
+            SectionHeader(
+                title = "Metas de ahorro",
+                actionLabel = "Ver metas",
+                onActionClick = onNavigateToGoals,
+            )
+        }
+        if (openGoals.isEmpty()) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(onClick = onNavigateToGoals)
+                        .testTag("dashboard_goals_entry_card"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Flag,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Establece tus metas de ahorro",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Programa aportes semanales, quincenales o mensuales y míralos en tu calendario.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.cd_add_goal),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        } else {
+            items(openGoals, key = { "dash_goal_${it.goal.id}" }) { summary ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable { onGoalClick(summary.goal.id) }
+                        .testTag("dashboard_goal_${summary.goal.id}"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Flag,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = summary.goal.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${summary.account?.name ?: "Cuenta"} · ${summary.paidCount}/${summary.totalCount} aportes",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "${summary.progressPercent}%",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                                fontWeight = FontWeight.Bold,
+                                color = if (summary.progressPercent >= 100) financeColors.income else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { summary.progressRatio.toFloat() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = financeColors.raisedSurface,
+                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = FinanceFormatters.currency(summary.paidTotal, state.hideBalances),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
+                                fontWeight = FontWeight.Bold,
+                                color = if (summary.paidTotal > 0.004) financeColors.income else financeColors.neutral,
+                            )
+                            Text(
+                                text = "Meta: ${FinanceFormatters.currency(summary.effectiveTarget, state.hideBalances)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
 

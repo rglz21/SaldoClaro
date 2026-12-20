@@ -2,8 +2,10 @@ package com.example.util
 
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
+import com.example.data.model.GoalContributionEntity
 import com.example.data.model.RecurrenceFrequency
 import com.example.data.model.RecurringKind
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import java.util.Calendar
 import kotlin.math.min
@@ -16,7 +18,8 @@ enum class ProjectedEventKind(val labelEs: String, val shortBadge: String) {
     CARD_CUTOFF("Corte de tarjeta", "Corte"),
     CARD_PAYMENT_DUE("Pago límite TDC", "Pago TDC"),
     BANK_LOAN_PAYMENT("Cuota de préstamo", "Préstamo"),
-    LENT_LOAN_COLLECTION("Cobro de préstamo", "Por cobrar");
+    LENT_LOAN_COLLECTION("Cobro de préstamo", "Por cobrar"),
+    GOAL_CONTRIBUTION("Aporte a meta", "Meta");
 
     val isScheduledPayment: Boolean
         get() = this == ONE_TIME_PAYMENT ||
@@ -39,17 +42,17 @@ data class ProjectedCalendarEvent(
     val accountName: String = "",
     val categoryName: String = "",
     val scheduledPaymentId: Long? = null,
+    val goalId: Long? = null,
+    val goalContributionId: Long? = null,
+    val isGoalContributionPaid: Boolean = false,
 )
 
 object CalendarProjector {
 
     /**
      * Projects all active recurring bills, subscriptions, recurring incomes, credit card cutoffs,
-     * credit card payment due dates, and active loan payments/collections for a given [year] & [month]
-     * (Calendar.JANUARY..Calendar.DECEMBER).
-     *
-     * Past dates strictly before [todayStartMillis] are excluded (except an overdue scheduled
-     * payment's nextDueDateMillis if it falls within the viewed month) so realized history is never duplicated.
+     * credit card payment due dates, active loan payments/collections, and savings goal contributions
+     * for a given [year] & [month] (Calendar.JANUARY..Calendar.DECEMBER).
      */
     fun projectMonth(
         year: Int,
@@ -57,6 +60,8 @@ object CalendarProjector {
         accounts: List<AccountEntity>,
         scheduledPayments: List<ScheduledPaymentEntity>,
         todayStartMillis: Long = DateMath.startOfDay(),
+        savingsGoals: List<SavingsGoalEntity> = emptyList(),
+        goalContributions: List<GoalContributionEntity> = emptyList(),
     ): Map<Long, List<ProjectedCalendarEvent>> {
         val monthStartCal = Calendar.getInstance().apply {
             set(Calendar.YEAR, year)
@@ -260,6 +265,47 @@ object CalendarProjector {
             }
         }
 
+        // 5. Scheduled savings goal contributions (all dates for open goals so user sees every planned contribution in calendar)
+        if (savingsGoals.isNotEmpty() && goalContributions.isNotEmpty()) {
+            val openGoalsById = savingsGoals.filter { !it.isClosed }.associateBy { it.id }
+            goalContributions.forEach { contrib ->
+                val goal = openGoalsById[contrib.goalId] ?: return@forEach
+                val dayStart = DateMath.startOfDay(contrib.scheduledDateMillis)
+                if (dayStart in monthStart..monthEnd) {
+                    val accName = accountMap[goal.accountId]?.name ?: "Cuenta de ahorro"
+                    val displayAmount = if (contrib.isPaid && contrib.paidAmount > 0.0) {
+                        contrib.paidAmount
+                    } else {
+                        contrib.plannedAmount
+                    }
+                    val statusTag = when {
+                        contrib.isPaid -> "Realizado"
+                        dayStart < todayStartMillis -> "Pendiente atrasado"
+                        else -> "Programado"
+                    }
+                    addEvent(
+                        ProjectedCalendarEvent(
+                            id = "goal_${goal.id}_contrib_${contrib.id}_$dayStart",
+                            dateMillis = dayStart,
+                            title = "Meta · ${goal.name}",
+                            subtitle = "$accName · $statusTag · ${goal.contributionFrequency.labelEs}",
+                            kind = ProjectedEventKind.GOAL_CONTRIBUTION,
+                            amount = displayAmount,
+                            isInflow = false,
+                            isOutflow = false,
+                            isInformationalOnly = true,
+                            accountId = goal.accountId,
+                            accountName = accName,
+                            categoryName = "Ahorro / Meta",
+                            goalId = goal.id,
+                            goalContributionId = contrib.id,
+                            isGoalContributionPaid = contrib.isPaid,
+                        )
+                    )
+                }
+            }
+        }
+
         return eventsByDay
     }
 
@@ -270,6 +316,8 @@ object CalendarProjector {
         dayStartMillis: Long,
         accounts: List<AccountEntity>,
         scheduledPayments: List<ScheduledPaymentEntity>,
+        savingsGoals: List<SavingsGoalEntity> = emptyList(),
+        goalContributions: List<GoalContributionEntity> = emptyList(),
     ): List<ProjectedCalendarEvent> {
         val cal = Calendar.getInstance().apply { timeInMillis = dayStartMillis }
         val year = cal.get(Calendar.YEAR)
@@ -280,6 +328,8 @@ object CalendarProjector {
             accounts = accounts,
             scheduledPayments = scheduledPayments,
             todayStartMillis = dayStartMillis,
+            savingsGoals = savingsGoals,
+            goalContributions = goalContributions,
         )
         return monthEvents[dayStartMillis].orEmpty()
     }
@@ -292,6 +342,8 @@ object CalendarProjector {
         accounts: List<AccountEntity>,
         scheduledPayments: List<ScheduledPaymentEntity>,
         withinDays: Int = 14,
+        savingsGoals: List<SavingsGoalEntity> = emptyList(),
+        goalContributions: List<GoalContributionEntity> = emptyList(),
     ): List<ProjectedCalendarEvent> {
         val endMillis = todayStartMillis + withinDays * 86_400_000L
         val startCal = Calendar.getInstance().apply { timeInMillis = todayStartMillis }
@@ -308,6 +360,8 @@ object CalendarProjector {
                 accounts = accounts,
                 scheduledPayments = scheduledPayments,
                 todayStartMillis = todayStartMillis,
+                savingsGoals = savingsGoals,
+                goalContributions = goalContributions,
             )
             map.forEach { (dayMs, list) ->
                 if (dayMs in todayStartMillis..endMillis) {

@@ -12,8 +12,11 @@ import com.example.data.model.AccountType
 import com.example.data.model.AnalyticsGranularity
 import com.example.data.model.AnalyticsPeriod
 import com.example.data.model.CategoryEntity
+import com.example.data.model.GoalContributionEntity
+import com.example.data.model.GoalContributionFundingMode
 import com.example.data.model.InstallmentPlanEntity
 import com.example.data.model.RecurringKind
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
@@ -25,6 +28,9 @@ import com.example.util.CreditCardPeriodHistoryItem
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 import com.example.util.NextDateInfo
+import com.example.util.PlannedContributionDraft
+import com.example.util.SavingsGoalHelper
+import com.example.util.SavingsGoalSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -114,6 +120,9 @@ data class FinanceUiState(
     val installmentPlans: List<InstallmentPlanEntity> = emptyList(),
     val scheduledPayments: List<ScheduledPaymentEntity> = emptyList(),
     val categories: List<CategoryEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val goalContributions: List<GoalContributionEntity> = emptyList(),
+    val goalSummaries: List<SavingsGoalSummary> = emptyList(),
     val hideBalances: Boolean = false,
     val liquidTotal: Double = 0.0,
     val creditDebtTotal: Double = 0.0,
@@ -175,14 +184,30 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val coreDataFlow = combine(
+    private val baseDataFlow = combine(
         repository.accounts,
         repository.transactions,
         repository.installmentPlans,
         repository.scheduledPayments,
         repository.categories,
     ) { accounts, transactions, plans, scheduled, categories ->
-        CoreData(accounts, transactions, plans, scheduled, categories)
+        BaseData(accounts, transactions, plans, scheduled, categories)
+    }
+
+    private val coreDataFlow = combine(
+        baseDataFlow,
+        repository.savingsGoals,
+        repository.goalContributions,
+    ) { base, goals, contributions ->
+        CoreData(
+            accounts = base.accounts,
+            transactions = base.transactions,
+            plans = base.plans,
+            scheduled = base.scheduled,
+            categories = base.categories,
+            savingsGoals = goals,
+            goalContributions = contributions,
+        )
     }
 
     val uiState: StateFlow<FinanceUiState> = combine(coreDataFlow, uiPrefs) { data, prefs ->
@@ -193,12 +218,22 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         initialValue = FinanceUiState(isLoading = true),
     )
 
+    private data class BaseData(
+        val accounts: List<AccountEntity>,
+        val transactions: List<TransactionEntity>,
+        val plans: List<InstallmentPlanEntity>,
+        val scheduled: List<ScheduledPaymentEntity>,
+        val categories: List<CategoryEntity>,
+    )
+
     private data class CoreData(
         val accounts: List<AccountEntity>,
         val transactions: List<TransactionEntity>,
         val plans: List<InstallmentPlanEntity>,
         val scheduled: List<ScheduledPaymentEntity>,
         val categories: List<CategoryEntity>,
+        val savingsGoals: List<SavingsGoalEntity>,
+        val goalContributions: List<GoalContributionEntity>,
     )
 
     fun togglePrivacy() {
@@ -675,6 +710,142 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // --- Savings Goals & Contributions ---
+
+    fun saveSavingsGoalWithSchedule(
+        goal: SavingsGoalEntity,
+        drafts: List<PlannedContributionDraft>,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.saveSavingsGoalWithSchedule(goal, drafts)
+            }.onSuccess {
+                postMessage(
+                    if (goal.id == 0L) "Meta \"${goal.name}\" creada con ${drafts.size} aportes programados"
+                    else "Meta \"${goal.name}\" actualizada"
+                )
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo guardar la meta")
+            }
+        }
+    }
+
+    fun addGoalContribution(
+        goalId: Long,
+        scheduledDateMillis: Long,
+        plannedAmount: Double,
+        note: String = "",
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.addGoalContribution(goalId, scheduledDateMillis, plannedAmount, note)
+            }.onSuccess {
+                postMessage("Aporte programado para el ${FinanceFormatters.shortDate(scheduledDateMillis)}")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo agregar el aporte")
+            }
+        }
+    }
+
+    fun updateGoalContribution(
+        contributionId: Long,
+        scheduledDateMillis: Long,
+        plannedAmount: Double,
+        note: String = "",
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.updateGoalContribution(contributionId, scheduledDateMillis, plannedAmount, note)
+            }.onSuccess {
+                postMessage("Aporte programado actualizado")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo actualizar el aporte")
+            }
+        }
+    }
+
+    fun deleteGoalContribution(contributionId: Long) {
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteGoalContribution(contributionId)
+            }.onSuccess {
+                postMessage("Aporte eliminado")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo eliminar el aporte")
+            }
+        }
+    }
+
+    fun markGoalContributionPaid(
+        contributionId: Long,
+        actualAmount: Double,
+        paidDateMillis: Long = System.currentTimeMillis(),
+        fundingMode: GoalContributionFundingMode = GoalContributionFundingMode.RECORD_ONLY,
+        sourceAccountId: Long? = null,
+        note: String = "",
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.markGoalContributionPaid(
+                    contributionId = contributionId,
+                    actualAmount = actualAmount,
+                    paidDateMillis = paidDateMillis,
+                    fundingMode = fundingMode,
+                    sourceAccountId = sourceAccountId,
+                    note = note,
+                )
+            }.onSuccess {
+                val suffix = when (fundingMode) {
+                    GoalContributionFundingMode.TRANSFER_FROM_ACCOUNT -> " y transferencia aplicada"
+                    GoalContributionFundingMode.DEPOSIT_INCOME -> " y depósito registrado"
+                    GoalContributionFundingMode.RECORD_ONLY -> ""
+                }
+                postMessage("Aporte de ${FinanceFormatters.currency(actualAmount)} registrado$suffix")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo registrar el aporte")
+            }
+        }
+    }
+
+    fun unmarkGoalContributionPaid(contributionId: Long) {
+        viewModelScope.launch {
+            runCatching {
+                repository.unmarkGoalContributionPaid(contributionId)
+            }.onSuccess {
+                postMessage("Aporte marcado como pendiente nuevamente")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo revertir el aporte")
+            }
+        }
+    }
+
+    fun setSavingsGoalClosed(goal: SavingsGoalEntity, closed: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                repository.setSavingsGoalClosed(goal.id, closed)
+            }.onSuccess {
+                postMessage(
+                    if (closed) "Meta \"${goal.name}\" cerrada"
+                    else "Meta \"${goal.name}\" reabierta"
+                )
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo actualizar el estado de la meta")
+            }
+        }
+    }
+
+    fun deleteSavingsGoal(goal: SavingsGoalEntity) {
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteSavingsGoal(goal.id)
+            }.onSuccess {
+                postMessage("Meta \"${goal.name}\" eliminada")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo eliminar la meta")
+            }
+        }
+    }
+
     fun buildCsvExport(): String {
         val current = uiState.value
         return FinanceFormatters.buildCsvReport(current.accounts, current.transactions)
@@ -835,6 +1006,18 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             fixedMonthlyCommitment = fixedMonthlyCommitment,
         )
 
+        val accountById = accounts.associateBy { it.id }
+        val contributionsByGoal = data.goalContributions.groupBy { it.goalId }
+        val todayStart = DateMath.startOfDay()
+        val goalSummaries = data.savingsGoals.map { goal ->
+            SavingsGoalHelper.buildSummary(
+                goal = goal,
+                account = accountById[goal.accountId],
+                contributions = contributionsByGoal[goal.id].orEmpty(),
+                todayStartMillis = todayStart,
+            )
+        }
+
         return FinanceUiState(
             isLoading = false,
             accounts = accounts,
@@ -842,6 +1025,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             installmentPlans = plans,
             scheduledPayments = scheduled,
             categories = categories,
+            savingsGoals = data.savingsGoals,
+            goalContributions = data.goalContributions,
+            goalSummaries = goalSummaries,
             hideBalances = prefs.hideBalances,
             liquidTotal = liquidTotal,
             creditDebtTotal = creditDebtTotal,

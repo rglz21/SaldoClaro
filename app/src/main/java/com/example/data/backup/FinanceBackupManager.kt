@@ -6,9 +6,12 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
+import com.example.data.model.GoalContributionEntity
+import com.example.data.model.GoalContributionFrequency
 import com.example.data.model.InstallmentPlanEntity
 import com.example.data.model.RecurrenceFrequency
 import com.example.data.model.RecurringKind
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
@@ -29,11 +32,13 @@ data class FinanceBackupSnapshot(
     val scheduledPayments: List<ScheduledPaymentEntity>,
     val categories: List<CategoryEntity>,
     val budgets: List<BudgetEntity> = emptyList(),
+    val savingsGoals: List<SavingsGoalEntity> = emptyList(),
+    val goalContributions: List<GoalContributionEntity> = emptyList(),
     val notificationPreferences: NotificationPreferences? = null,
 ) {
     val totalRecords: Int
         get() = accounts.size + transactions.size + installmentPlans.size +
-            scheduledPayments.size + categories.size
+            scheduledPayments.size + categories.size + savingsGoals.size + goalContributions.size
 }
 
 object FinanceBackupManager {
@@ -70,6 +75,8 @@ object FinanceBackupManager {
                     put("scheduledPayments", snapshot.scheduledPayments.size)
                     put("categories", snapshot.categories.size)
                     put("budgets", snapshot.budgets.size)
+                    put("savingsGoals", snapshot.savingsGoals.size)
+                    put("goalContributions", snapshot.goalContributions.size)
                 },
             )
             put("accounts", JSONArray().apply {
@@ -192,6 +199,44 @@ object FinanceBackupManager {
                     )
                 }
             })
+            put("savingsGoals", JSONArray().apply {
+                snapshot.savingsGoals.forEach { g ->
+                    put(
+                        JSONObject().apply {
+                            put("id", g.id)
+                            put("name", g.name)
+                            put("targetAmount", g.targetAmount)
+                            put("accountId", g.accountId)
+                            put("frequency", g.frequency)
+                            put("defaultContributionAmount", g.defaultContributionAmount)
+                            put("isVariableAmount", g.isVariableAmount)
+                            if (g.startDateMillis != null) put("startDateMillis", g.startDateMillis) else put("startDateMillis", JSONObject.NULL)
+                            if (g.endDateMillis != null) put("endDateMillis", g.endDateMillis) else put("endDateMillis", JSONObject.NULL)
+                            put("isClosed", g.isClosed)
+                            if (g.closedAtMillis != null) put("closedAtMillis", g.closedAtMillis) else put("closedAtMillis", JSONObject.NULL)
+                            put("notes", g.notes)
+                            put("createdAt", g.createdAt)
+                        }
+                    )
+                }
+            })
+            put("goalContributions", JSONArray().apply {
+                snapshot.goalContributions.forEach { c ->
+                    put(
+                        JSONObject().apply {
+                            put("id", c.id)
+                            put("goalId", c.goalId)
+                            put("scheduledDateMillis", c.scheduledDateMillis)
+                            put("plannedAmount", c.plannedAmount)
+                            put("isPaid", c.isPaid)
+                            put("paidAmount", c.paidAmount)
+                            if (c.paidDateMillis != null) put("paidDateMillis", c.paidDateMillis) else put("paidDateMillis", JSONObject.NULL)
+                            if (c.linkedTransactionId != null) put("linkedTransactionId", c.linkedTransactionId) else put("linkedTransactionId", JSONObject.NULL)
+                            put("note", c.note)
+                        }
+                    )
+                }
+            })
             snapshot.notificationPreferences?.let { prefs ->
                 put(
                     "notificationPreferences",
@@ -237,6 +282,8 @@ object FinanceBackupManager {
         val scheduledPayments = parseScheduledPayments(root.optJSONArray("scheduledPayments"))
         val categories = parseCategories(root.optJSONArray("categories"))
         val budgets = parseBudgets(root.optJSONArray("budgets"))
+        val savingsGoals = parseSavingsGoals(root.optJSONArray("savingsGoals"))
+        val goalContributions = parseGoalContributions(root.optJSONArray("goalContributions"))
         val notifPrefs = root.optJSONObject("notificationPreferences")?.let { obj ->
             NotificationPreferences(
                 enabled = obj.optBoolean("enabled", true),
@@ -257,6 +304,8 @@ object FinanceBackupManager {
             scheduledPayments = scheduledPayments,
             categories = categories,
             budgets = budgets,
+            savingsGoals = savingsGoals,
+            goalContributions = goalContributions,
             notificationPreferences = notifPrefs,
         )
     }
@@ -434,6 +483,59 @@ object FinanceBackupManager {
                         category = category,
                         monthlyLimit = obj.safeDouble("monthlyLimit", 0.0).coerceAtLeast(0.0),
                         updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
+                    )
+                )
+            }
+        }
+    }
+
+    private fun parseSavingsGoals(array: JSONArray?): List<SavingsGoalEntity> {
+        if (array == null) return emptyList()
+        return buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val name = obj.optString("name", "").trim()
+                if (name.isEmpty()) continue
+                val rawFreq = obj.optString("frequency", GoalContributionFrequency.MONTHLY.name)
+                add(
+                    SavingsGoalEntity(
+                        id = obj.optLong("id", 0L),
+                        name = name,
+                        targetAmount = obj.safeDouble("targetAmount", 0.0).coerceAtLeast(0.0),
+                        accountId = obj.optLong("accountId", 0L),
+                        frequency = GoalContributionFrequency.fromName(rawFreq).name,
+                        defaultContributionAmount = obj.safeDouble("defaultContributionAmount", 0.0).coerceAtLeast(0.0),
+                        isVariableAmount = obj.optBoolean("isVariableAmount", false),
+                        startDateMillis = obj.optNullableLong("startDateMillis"),
+                        endDateMillis = obj.optNullableLong("endDateMillis"),
+                        isClosed = obj.optBoolean("isClosed", false),
+                        closedAtMillis = obj.optNullableLong("closedAtMillis"),
+                        notes = obj.optString("notes", ""),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                    )
+                )
+            }
+        }
+    }
+
+    private fun parseGoalContributions(array: JSONArray?): List<GoalContributionEntity> {
+        if (array == null) return emptyList()
+        return buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val goalId = obj.optLong("goalId", 0L)
+                if (goalId <= 0L) continue
+                add(
+                    GoalContributionEntity(
+                        id = obj.optLong("id", 0L),
+                        goalId = goalId,
+                        scheduledDateMillis = obj.optLong("scheduledDateMillis", System.currentTimeMillis()),
+                        plannedAmount = obj.safeDouble("plannedAmount", 0.0).coerceAtLeast(0.0),
+                        isPaid = obj.optBoolean("isPaid", false),
+                        paidAmount = obj.safeDouble("paidAmount", 0.0).coerceAtLeast(0.0),
+                        paidDateMillis = obj.optNullableLong("paidDateMillis"),
+                        linkedTransactionId = obj.optNullableLong("linkedTransactionId"),
+                        note = obj.optString("note", ""),
                     )
                 )
             }
