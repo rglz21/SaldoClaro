@@ -204,4 +204,67 @@ class SavingsGoalHelperTest {
 
         assertTrue(day15Events.isEmpty())
     }
+
+    @Test
+    fun incrementalContributionsIncreaseByStepEachPeriod() {
+        val start = dateMillis(2026, Calendar.JANUARY, 1)
+        val end = dateMillis(2026, Calendar.JANUARY, 22)
+
+        val drafts = SavingsGoalHelper.generateScheduleDrafts(
+            frequency = GoalContributionFrequency.WEEKLY,
+            startDateMillis = start,
+            endDateMillis = end,
+            targetAmount = 0.0,
+            defaultContributionAmount = 1.0,
+            incrementAmount = 1.0,
+        )
+
+        assertEquals(4, drafts.size) // Jan 1, 8, 15, 22
+        assertEquals(1.0, drafts[0].plannedAmount, 0.001)
+        assertEquals(2.0, drafts[1].plannedAmount, 0.001)
+        assertEquals(3.0, drafts[2].plannedAmount, 0.001)
+        assertEquals(4.0, drafts[3].plannedAmount, 0.001)
+        assertEquals(10.0, drafts.sumOf { it.plannedAmount }, 0.001)
+    }
+
+    @Test
+    fun incrementalContributionsWithoutEndDateStopWhenTargetReached() {
+        val start = dateMillis(2026, Calendar.FEBRUARY, 1)
+
+        val drafts = SavingsGoalHelper.generateScheduleDrafts(
+            frequency = GoalContributionFrequency.WEEKLY,
+            startDateMillis = start,
+            endDateMillis = null,
+            targetAmount = 10.0,
+            defaultContributionAmount = 1.0,
+            incrementAmount = 1.0,
+        )
+
+        assertEquals(4, drafts.size) // 1 + 2 + 3 + 4 = 10
+        assertEquals(listOf(1.0, 2.0, 3.0, 4.0), drafts.map { it.plannedAmount })
+    }
+
+    @Test
+    fun incrementalContributionsDefaultToIncrementWhenInitialIsZeroAndSuggestNextWorks() {
+        val start = dateMillis(2026, Calendar.MARCH, 1)
+        val end = dateMillis(2026, Calendar.MARCH, 15)
+
+        val drafts = SavingsGoalHelper.generateScheduleDrafts(
+            frequency = GoalContributionFrequency.WEEKLY,
+            startDateMillis = start,
+            endDateMillis = end,
+            targetAmount = 0.0,
+            defaultContributionAmount = 0.0,
+            incrementAmount = 5.0,
+        )
+
+        assertEquals(listOf(5.0, 10.0, 15.0), drafts.map { it.plannedAmount })
+
+        val nextSuggested = SavingsGoalHelper.suggestNextContributionAmount(
+            existingAmounts = drafts.map { it.plannedAmount },
+            defaultContributionAmount = 0.0,
+            incrementAmount = 5.0,
+        )
+        assertEquals(20.0, nextSuggested, 0.001)
+    }
 }

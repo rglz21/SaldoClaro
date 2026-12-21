@@ -89,6 +89,7 @@ private enum class GoalCalcTarget {
     NONE,
     TARGET_AMOUNT,
     DEFAULT_CONTRIBUTION,
+    INCREMENT_AMOUNT,
 }
 
 private enum class GoalDatePickerTarget {
@@ -153,6 +154,15 @@ fun AddGoalSheet(
             } else ""
         )
     }
+    var incrementExpression by remember {
+        mutableStateOf(
+            if (editingGoal != null && editingGoal.contributionIncrementAmount > 0.0) {
+                AmountCalculatorEngine.normalizeInitialAmount(
+                    editingGoal.contributionIncrementAmount.toBigDecimal().stripTrailingZeros().toPlainString()
+                )
+            } else ""
+        )
+    }
 
     var activeCalcTarget by remember { mutableStateOf(GoalCalcTarget.NONE) }
 
@@ -190,6 +200,11 @@ fun AddGoalSheet(
     val contribEval = remember(defaultContributionExpression) {
         AmountCalculatorEngine.evaluate(defaultContributionExpression)
     }
+    val incrementEval = remember(incrementExpression) {
+        AmountCalculatorEngine.evaluate(incrementExpression)
+    }
+    val parsedIncrementAmount = incrementEval.value?.toDouble()?.takeIf { it > 0.0 } ?: 0.0
+    val effectiveIncrementAmount = if (isVariableAmount) parsedIncrementAmount else 0.0
 
     val paidDraftsCount = scheduleDrafts.count { it.isPaid }
     val pendingDrafts = scheduleDrafts.filter { !it.isPaid }
@@ -244,7 +259,11 @@ fun AddGoalSheet(
                 else -> DateMath.startOfDay() + 43_200_000L
             }
         }
-        val suggestedAmount = contribEval.value?.toDouble()?.takeIf { it > 0.0 } ?: 0.0
+        val suggestedAmount = SavingsGoalHelper.suggestNextContributionAmount(
+            existingAmounts = scheduleDrafts.map { it.plannedAmount },
+            defaultContributionAmount = contribEval.value?.toDouble()?.takeIf { it > 0.0 } ?: 0.0,
+            incrementAmount = effectiveIncrementAmount,
+        )
         ContributionDraftEditorDialog(
             title = if (existingDraft == null) "Programar aporte" else "Editar aporte programado",
             initialDateMillis = existingDraft?.scheduledDateMillis ?: suggestedNextDate,
@@ -437,43 +456,141 @@ fun AddGoalSheet(
                 )
             }
 
-            // Variable amounts toggle
+            // Variable amounts toggle + incremental step configuration
             Surface(
                 color = financeColors.elevatedSurface,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, financeColors.subtleBorder),
+                border = BorderStroke(
+                    1.dp,
+                    if (isVariableAmount) MaterialTheme.colorScheme.primary else financeColors.subtleBorder,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Aportes variables por fecha",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "Personaliza el monto de cada fecha de aporte individualmente.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Aportes variables por fecha",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Personaliza el monto de cada fecha o aumenta un monto incremental en cada aporte.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = isVariableAmount,
+                            onCheckedChange = { enabled ->
+                                isVariableAmount = enabled
+                                if (!enabled && activeCalcTarget == GoalCalcTarget.INCREMENT_AMOUNT) {
+                                    activeCalcTarget = GoalCalcTarget.NONE
+                                }
+                            },
+                            modifier = Modifier.testTag("goal_variable_switch"),
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Switch(
-                        checked = isVariableAmount,
-                        onCheckedChange = { isVariableAmount = it },
-                        modifier = Modifier.testTag("goal_variable_switch"),
-                    )
+
+                    AnimatedVisibility(
+                        visible = isVariableAmount,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HorizontalDivider(color = financeColors.subtleBorder)
+
+                            CalculatorAmountField(
+                                label = "Incremento por aporte (opcional)",
+                                expression = incrementExpression,
+                                isCalculatorOpen = activeCalcTarget == GoalCalcTarget.INCREMENT_AMOUNT,
+                                amountAccentColor = financeColors.transfer,
+                                onOpenCalculator = {
+                                    activeCalcTarget = if (activeCalcTarget == GoalCalcTarget.INCREMENT_AMOUNT) {
+                                        GoalCalcTarget.NONE
+                                    } else GoalCalcTarget.INCREMENT_AMOUNT
+                                },
+                                testTag = "goal_increment_amount_input",
+                            )
+
+                            AnimatedVisibility(
+                                visible = activeCalcTarget == GoalCalcTarget.INCREMENT_AMOUNT,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut(),
+                            ) {
+                                FinanceCalculatorKeypad(
+                                    expression = incrementExpression,
+                                    amountAccentColor = financeColors.transfer,
+                                    onExpressionChange = {
+                                        incrementExpression = it
+                                        errorMessage = null
+                                    },
+                                    onDone = { activeCalcTarget = GoalCalcTarget.NONE },
+                                )
+                            }
+
+                            if (parsedIncrementAmount > 0.0) {
+                                val previewBase = contribEval.value?.toDouble()?.takeIf { it > 0.0 }
+                                    ?: parsedIncrementAmount
+                                val p1 = previewBase
+                                val p2 = previewBase + parsedIncrementAmount
+                                val p3 = previewBase + parsedIncrementAmount * 2.0
+                                val p4 = previewBase + parsedIncrementAmount * 3.0
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, financeColors.subtleBorder),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = "Progresión incremental (+${FinanceFormatters.currency(parsedIncrementAmount, hideBalances)} c/aporte)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = "${FinanceFormatters.currency(p1, hideBalances)} → ${FinanceFormatters.currency(p2, hideBalances)} → ${FinanceFormatters.currency(p3, hideBalances)} → ${FinanceFormatters.currency(p4, hideBalances)}...",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
+                                            fontWeight = FontWeight.Bold,
+                                            color = financeColors.transfer,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Opcional: define cuánto sumar en cada aporte siguiente (ej. si inicias con $1 y sumas $1, los aportes serán $1, $2, $3...).",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
             CalculatorAmountField(
-                label = if (isVariableAmount) "Monto sugerido por aporte (editable por fecha)" else "Monto por aporte (${frequency.labelEs.lowercase()})",
+                label = when {
+                    isVariableAmount && parsedIncrementAmount > 0.0 -> "Aporte inicial (1er aporte)"
+                    isVariableAmount -> "Monto sugerido por aporte (editable por fecha)"
+                    else -> "Monto por aporte (${frequency.labelEs.lowercase()})"
+                },
                 expression = defaultContributionExpression,
                 isCalculatorOpen = activeCalcTarget == GoalCalcTarget.DEFAULT_CONTRIBUTION,
                 amountAccentColor = financeColors.transfer,
@@ -590,6 +707,7 @@ fun AddGoalSheet(
                                     endDateMillis = endDateMillis,
                                     targetAmount = targetAmt,
                                     defaultContributionAmount = defaultAmt,
+                                    incrementAmount = effectiveIncrementAmount,
                                 )
                                 val paidExisting = scheduleDrafts.filter { it.isPaid }
                                 scheduleDrafts.clear()
@@ -767,14 +885,15 @@ fun AddGoalSheet(
                             return@Button
                         }
 
-                        // If creating a brand-new goal and user didn't click "Generar fechas" yet but provided target or contribution amount, auto-generate schedule so dates appear in calendar immediately!
-                        val finalDrafts = if (scheduleDrafts.isEmpty() && (parsedTarget > 0.0 || parsedDefault > 0.0)) {
+                        // If creating a brand-new goal and user didn't click "Generar fechas" yet but provided target, contribution, or increment amount, auto-generate schedule so dates appear in calendar immediately!
+                        val finalDrafts = if (scheduleDrafts.isEmpty() && (parsedTarget > 0.0 || parsedDefault > 0.0 || effectiveIncrementAmount > 0.0)) {
                             SavingsGoalHelper.generateScheduleDrafts(
                                 frequency = frequency,
                                 startDateMillis = startDateMillis,
                                 endDateMillis = endDateMillis,
                                 targetAmount = parsedTarget,
                                 defaultContributionAmount = parsedDefault,
+                                incrementAmount = effectiveIncrementAmount,
                             )
                         } else {
                             scheduleDrafts.toList()
@@ -798,6 +917,7 @@ fun AddGoalSheet(
                             frequency = frequency.name,
                             defaultContributionAmount = parsedDefault,
                             isVariableAmount = isVariableAmount,
+                            contributionIncrementAmount = effectiveIncrementAmount,
                             startDateMillis = startDateMillis,
                             endDateMillis = endDateMillis,
                             notes = notes.trim(),

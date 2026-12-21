@@ -142,10 +142,17 @@ fun GoalDetailSheet(
                 DateMath.startOfDay() + 43_200_000L
             }
         }
+        val suggestedAmount = remember(summary.contributions, goal) {
+            com.example.util.SavingsGoalHelper.suggestNextContributionAmount(
+                existingAmounts = summary.contributions.map { it.plannedAmount },
+                defaultContributionAmount = goal.defaultContributionAmount,
+                incrementAmount = if (goal.isVariableAmount) goal.contributionIncrementAmount else 0.0,
+            )
+        }
         ContributionDraftEditorDialog(
             title = "Agregar aporte a \"${goal.name}\"",
             initialDateMillis = suggestedDate,
-            initialAmount = goal.defaultContributionAmount,
+            initialAmount = suggestedAmount,
             initialNote = "",
             onDismiss = { showAddContributionDialog = false },
             onConfirm = { dateMs, amount, note ->
@@ -296,6 +303,13 @@ fun GoalDetailSheet(
                                 containerColor = financeColors.elevatedSurface,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (goal.isVariableAmount && goal.contributionIncrementAmount > 0.0) {
+                                PillBadge(
+                                    text = "+${FinanceFormatters.currency(goal.contributionIncrementAmount, hideBalances)} / aporte",
+                                    containerColor = financeColors.elevatedSurface,
+                                    contentColor = financeColors.transfer,
+                                )
+                            }
                         }
                     }
                 }

@@ -113,6 +113,7 @@ data class SavingsGoalEntity(
     val frequency: String = GoalContributionFrequency.MONTHLY.name,
     val defaultContributionAmount: Double = 0.0,
     val isVariableAmount: Boolean = false,
+    val contributionIncrementAmount: Double = 0.0,
     val startDateMillis: Long? = null,
     val endDateMillis: Long? = null,
     val isClosed: Boolean = false,

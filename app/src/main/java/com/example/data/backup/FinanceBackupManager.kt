@@ -210,6 +210,7 @@ object FinanceBackupManager {
                             put("frequency", g.frequency)
                             put("defaultContributionAmount", g.defaultContributionAmount)
                             put("isVariableAmount", g.isVariableAmount)
+                            put("contributionIncrementAmount", g.contributionIncrementAmount)
                             if (g.startDateMillis != null) put("startDateMillis", g.startDateMillis) else put("startDateMillis", JSONObject.NULL)
                             if (g.endDateMillis != null) put("endDateMillis", g.endDateMillis) else put("endDateMillis", JSONObject.NULL)
                             put("isClosed", g.isClosed)
@@ -506,6 +507,7 @@ object FinanceBackupManager {
                         frequency = GoalContributionFrequency.fromName(rawFreq).name,
                         defaultContributionAmount = obj.safeDouble("defaultContributionAmount", 0.0).coerceAtLeast(0.0),
                         isVariableAmount = obj.optBoolean("isVariableAmount", false),
+                        contributionIncrementAmount = obj.safeDouble("contributionIncrementAmount", 0.0).coerceAtLeast(0.0),
                         startDateMillis = obj.optNullableLong("startDateMillis"),
                         endDateMillis = obj.optNullableLong("endDateMillis"),
                         isClosed = obj.optBoolean("isClosed", false),

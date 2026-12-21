@@ -45,7 +45,7 @@ data class SavingsGoalSummary(
 
 object SavingsGoalHelper {
 
-    private const val MAX_AUTO_SCHEDULE_ITEMS = 60
+    private const val MAX_AUTO_SCHEDULE_ITEMS = 104
     private const val DEFAULT_OPEN_ENDED_COUNT = 12
     private const val NOON_OFFSET_MILLIS = 43_200_000L
 
@@ -76,11 +76,38 @@ object SavingsGoalHelper {
     }
 
     /**
+     * Suggests the amount for the next manually added contribution, honoring incremental steps
+     * when [incrementAmount] > 0 (e.g. initial=1, increment=1 -> 1, 2, 3, ...).
+     */
+    fun suggestNextContributionAmount(
+        existingAmounts: List<Double>,
+        defaultContributionAmount: Double,
+        incrementAmount: Double = 0.0,
+    ): Double {
+        val cleanDefault = defaultContributionAmount.coerceAtLeast(0.0)
+        val cleanIncrement = incrementAmount.coerceAtLeast(0.0)
+        if (cleanIncrement > 0.0) {
+            val last = existingAmounts.lastOrNull()
+            return if (last != null) {
+                round2(last + cleanIncrement)
+            } else if (cleanDefault > 0.0) {
+                round2(cleanDefault)
+            } else {
+                round2(cleanIncrement)
+            }
+        }
+        return round2(cleanDefault)
+    }
+
+    /**
      * Generates a concrete schedule of contribution dates between [startDateMillis] and [endDateMillis].
      * - If [startDateMillis] is null, starts from [todayStartMillis] (noon).
+     * - If [incrementAmount] > 0, each contribution increases arithmetically by [incrementAmount]:
+     *   contribution #1 = base, #2 = base + increment, #3 = base + 2 * increment, etc.
      * - If [endDateMillis] is null, generates [defaultCount] periods (or enough periods to reach [targetAmount]
-     *   when [defaultContributionAmount] > 0).
-     * - If [defaultContributionAmount] <= 0 and [targetAmount] > 0, splits [targetAmount] evenly across the generated dates.
+     *   when [defaultContributionAmount] > 0 or [incrementAmount] > 0).
+     * - If [defaultContributionAmount] <= 0, [incrementAmount] <= 0, and [targetAmount] > 0,
+     *   splits [targetAmount] evenly across the generated dates.
      */
     fun generateScheduleDrafts(
         frequency: GoalContributionFrequency,
@@ -88,6 +115,7 @@ object SavingsGoalHelper {
         endDateMillis: Long?,
         targetAmount: Double,
         defaultContributionAmount: Double,
+        incrementAmount: Double = 0.0,
         todayStartMillis: Long = DateMath.startOfDay(),
         defaultCount: Int = DEFAULT_OPEN_ENDED_COUNT,
     ): List<PlannedContributionDraft> {
@@ -96,6 +124,8 @@ object SavingsGoalHelper {
         val anchorDayOfMonth = anchorCal.get(Calendar.DAY_OF_MONTH)
 
         val endDay = endDateMillis?.let { DateMath.startOfDay(it) }?.takeIf { it >= startDay }
+        val cleanIncrement = incrementAmount.coerceAtLeast(0.0)
+        val cleanDefault = defaultContributionAmount.coerceAtLeast(0.0)
 
         val dates = mutableListOf<Long>()
         var cursor = startDay + NOON_OFFSET_MILLIS
@@ -105,9 +135,20 @@ object SavingsGoalHelper {
                 dates.add(cursor)
                 cursor = advanceContributionDate(cursor, frequency, anchorDayOfMonth)
             }
+        } else if (cleanIncrement > 0.0 && targetAmount > 0.0) {
+            val baseAmount = if (cleanDefault > 0.0) round2(cleanDefault) else round2(cleanIncrement)
+            var runningSum = 0.0
+            var idx = 0
+            while (dates.size < MAX_AUTO_SCHEDULE_ITEMS) {
+                dates.add(cursor)
+                runningSum += round2(baseAmount + idx * cleanIncrement)
+                if (runningSum + 0.004 >= targetAmount) break
+                cursor = advanceContributionDate(cursor, frequency, anchorDayOfMonth)
+                idx++
+            }
         } else {
-            val inferredCount = if (defaultContributionAmount > 0.0 && targetAmount > 0.0) {
-                kotlin.math.ceil(targetAmount / defaultContributionAmount).toInt()
+            val inferredCount = if (cleanDefault > 0.0 && targetAmount > 0.0) {
+                kotlin.math.ceil(targetAmount / cleanDefault).toInt()
                     .coerceIn(1, MAX_AUTO_SCHEDULE_ITEMS)
             } else {
                 defaultCount.coerceIn(1, MAX_AUTO_SCHEDULE_ITEMS)
@@ -120,15 +161,25 @@ object SavingsGoalHelper {
 
         if (dates.isEmpty()) return emptyList()
 
+        if (cleanIncrement > 0.0) {
+            val baseAmount = if (cleanDefault > 0.0) round2(cleanDefault) else round2(cleanIncrement)
+            return dates.mapIndexed { idx, dateMs ->
+                PlannedContributionDraft(
+                    scheduledDateMillis = dateMs,
+                    plannedAmount = round2(baseAmount + idx * cleanIncrement),
+                )
+            }
+        }
+
         val perInstallment = when {
-            defaultContributionAmount > 0.0 -> round2(defaultContributionAmount)
+            cleanDefault > 0.0 -> round2(cleanDefault)
             targetAmount > 0.0 -> round2(targetAmount / dates.size.toDouble())
             else -> 0.0
         }
 
         // If splitting an exact target evenly with no explicit per-contribution amount, adjust last item for rounding
         return dates.mapIndexed { idx, dateMs ->
-            val amt = if (defaultContributionAmount <= 0.0 && targetAmount > 0.0 && idx == dates.lastIndex) {
+            val amt = if (cleanDefault <= 0.0 && targetAmount > 0.0 && idx == dates.lastIndex) {
                 val sumBefore = perInstallment * idx
                 max(0.0, round2(targetAmount - sumBefore))
             } else {
