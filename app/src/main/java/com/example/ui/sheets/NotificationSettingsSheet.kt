@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountEntity
 import com.example.data.model.ScheduledPaymentEntity
+import com.example.notifications.AutoDetectPreferencesManager
 import com.example.notifications.NotificationPreferences
 import com.example.notifications.PaymentNotificationManager
 import com.example.ui.components.GestureSafeModalBottomSheet
@@ -71,6 +72,8 @@ fun NotificationSettingsSheet(
     accounts: List<AccountEntity>,
     scheduledPayments: List<ScheduledPaymentEntity>,
     hideBalances: Boolean,
+    pendingDetectedCount: Int = 0,
+    onOpenPendingConfirmations: () -> Unit = {},
     onDismiss: () -> Unit,
     onStatusMessage: (String) -> Unit,
 ) {
@@ -192,6 +195,67 @@ fun NotificationSettingsSheet(
                             modifier = Modifier.testTag("notif_request_permission_button"),
                         ) {
                             Text("Permitir notificaciones")
+                        }
+                    }
+                }
+            }
+
+            // Auto-Detection Card (Google Wallet, SMS, Email -> Por confirmar)
+            val listenerEnabled = AutoDetectPreferencesManager.isNotificationListenerEnabled(context)
+            Surface(
+                color = financeColors.elevatedSurface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (listenerEnabled) financeColors.interactiveBorder else MaterialTheme.colorScheme.primary,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Detección de compras (Wallet, SMS y Correo)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = if (listenerEnabled) {
+                            "Acceso a notificaciones activo. Los avisos de una misma compra se unifican sin duplicarse y esperan tu confirmación."
+                        } else {
+                            "Activa el acceso a notificaciones para capturar automáticamente avisos de Wallet, SMS y correo en \"Por confirmar\"."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                AutoDetectPreferencesManager.openNotificationListenerSettings(context)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(if (listenerEnabled) "Permiso Android" else "Activar permiso")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenPendingConfirmations()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = if (pendingDetectedCount > 0) "Por confirmar ($pendingDetectedCount)" else "Por confirmar",
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }

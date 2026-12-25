@@ -15,12 +15,14 @@ import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.GoalContributionFundingMode
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.RecurringKind
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.data.repository.FinanceRepository
+import com.example.notifications.AutoDetectPreferencesManager
 import com.example.notifications.PaymentNotificationManager
 import com.example.util.BillingCycleRange
 import com.example.util.CreditCardCycleCalculator
@@ -123,6 +125,7 @@ data class FinanceUiState(
     val savingsGoals: List<SavingsGoalEntity> = emptyList(),
     val goalContributions: List<GoalContributionEntity> = emptyList(),
     val goalSummaries: List<SavingsGoalSummary> = emptyList(),
+    val pendingDetectedTransactions: List<PendingDetectedTransactionEntity> = emptyList(),
     val hideBalances: Boolean = false,
     val liquidTotal: Double = 0.0,
     val creditDebtTotal: Double = 0.0,
@@ -157,7 +160,9 @@ data class FinanceUiState(
         fixedMonthlyCommitment = 0.0,
     ),
     val snackbarMessage: String? = null,
-)
+) {
+    val pendingDetectedCount: Int get() = pendingDetectedTransactions.size
+}
 
 private data class UiPrefsState(
     val hideBalances: Boolean = false,
@@ -198,7 +203,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         baseDataFlow,
         repository.savingsGoals,
         repository.goalContributions,
-    ) { base, goals, contributions ->
+        repository.pendingDetectedTransactions,
+    ) { base, goals, contributions, pendingDetected ->
         CoreData(
             accounts = base.accounts,
             transactions = base.transactions,
@@ -207,6 +213,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             categories = base.categories,
             savingsGoals = goals,
             goalContributions = contributions,
+            pendingDetectedTransactions = pendingDetected,
         )
     }
 
@@ -234,6 +241,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val categories: List<CategoryEntity>,
         val savingsGoals: List<SavingsGoalEntity>,
         val goalContributions: List<GoalContributionEntity>,
+        val pendingDetectedTransactions: List<PendingDetectedTransactionEntity>,
     )
 
     fun togglePrivacy() {
@@ -846,6 +854,132 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // --- Auto-Detected Pending Transactions (Por confirmar) ---
+
+    private suspend fun syncPendingSystemNotification() {
+        val remaining = repository.countPendingDetectedTransactions()
+        if (remaining <= 0) {
+            AutoDetectPreferencesManager.cancelPendingNotification(getApplication())
+        }
+    }
+
+    fun confirmPendingAsIncomeOrExpense(
+        pendingId: Long,
+        title: String,
+        amount: Double,
+        type: TransactionType,
+        categoryName: String,
+        accountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.confirmPendingAsIncomeOrExpense(
+                    pendingId = pendingId,
+                    title = title,
+                    amount = amount,
+                    type = type,
+                    categoryName = categoryName,
+                    accountId = accountId,
+                    dateMillis = dateMillis,
+                    note = note,
+                )
+                syncPendingSystemNotification()
+            }.onSuccess {
+                postMessage("Movimiento confirmado y guardado")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo confirmar el movimiento")
+            }
+        }
+    }
+
+    fun confirmPendingAsTransfer(
+        pendingId: Long,
+        title: String,
+        amount: Double,
+        fromAccountId: Long,
+        toAccountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.confirmPendingAsTransfer(
+                    pendingId = pendingId,
+                    title = title,
+                    amount = amount,
+                    fromAccountId = fromAccountId,
+                    toAccountId = toAccountId,
+                    dateMillis = dateMillis,
+                    note = note,
+                )
+                syncPendingSystemNotification()
+            }.onSuccess {
+                postMessage("Transferencia confirmada y guardada")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo confirmar la transferencia")
+            }
+        }
+    }
+
+    fun confirmPendingAsInstallment(
+        pendingId: Long,
+        creditCardId: Long,
+        description: String,
+        totalAmount: Double,
+        totalMonths: Int,
+        categoryName: String,
+        startDateMillis: Long,
+        note: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.confirmPendingAsInstallment(
+                    pendingId = pendingId,
+                    creditCardId = creditCardId,
+                    description = description,
+                    totalAmount = totalAmount,
+                    totalMonths = totalMonths,
+                    categoryName = categoryName,
+                    startDateMillis = startDateMillis,
+                    note = note,
+                )
+                syncPendingSystemNotification()
+            }.onSuccess {
+                postMessage("Compra a $totalMonths MSI confirmada y guardada")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo confirmar la compra a meses")
+            }
+        }
+    }
+
+    fun dismissPendingDetectedTransaction(pendingId: Long) {
+        viewModelScope.launch {
+            runCatching {
+                repository.dismissPendingDetectedTransaction(pendingId)
+                syncPendingSystemNotification()
+            }.onSuccess {
+                postMessage("Movimiento descartado")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo descartar el movimiento")
+            }
+        }
+    }
+
+    fun dismissAllPendingDetectedTransactions() {
+        viewModelScope.launch {
+            runCatching {
+                repository.dismissAllPendingDetectedTransactions()
+                AutoDetectPreferencesManager.cancelPendingNotification(getApplication())
+            }.onSuccess {
+                postMessage("Pendientes descartados")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudieron descartar los pendientes")
+            }
+        }
+    }
+
     fun buildCsvExport(): String {
         val current = uiState.value
         return FinanceFormatters.buildCsvReport(current.accounts, current.transactions)
@@ -1028,6 +1162,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             savingsGoals = data.savingsGoals,
             goalContributions = data.goalContributions,
             goalSummaries = goalSummaries,
+            pendingDetectedTransactions = data.pendingDetectedTransactions,
             hideBalances = prefs.hideBalances,
             liquidTotal = liquidTotal,
             creditDebtTotal = creditDebtTotal,

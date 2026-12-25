@@ -11,6 +11,7 @@ import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
@@ -242,4 +243,33 @@ interface FinanceDao {
 
     @Query("DELETE FROM goal_contributions")
     suspend fun deleteAllGoalContributions()
+
+    // --- Auto-Detected Pending Transactions (Por confirmar) ---
+
+    @Query("SELECT * FROM pending_detected_transactions WHERE status = 'PENDING' ORDER BY detectedAtMillis DESC, id DESC")
+    fun observePendingDetectedTransactions(): Flow<List<PendingDetectedTransactionEntity>>
+
+    @Query("SELECT COUNT(*) FROM pending_detected_transactions WHERE status = 'PENDING'")
+    suspend fun countPendingDetectedTransactions(): Int
+
+    @Query("SELECT * FROM pending_detected_transactions WHERE detectedAtMillis >= :sinceMillis ORDER BY detectedAtMillis DESC, id DESC")
+    suspend fun getRecentDetectedTransactionsSince(sinceMillis: Long): List<PendingDetectedTransactionEntity>
+
+    @Query("SELECT * FROM pending_detected_transactions WHERE id = :id LIMIT 1")
+    suspend fun getPendingDetectedTransactionById(id: Long): PendingDetectedTransactionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPendingDetectedTransaction(item: PendingDetectedTransactionEntity): Long
+
+    @Update
+    suspend fun updatePendingDetectedTransaction(item: PendingDetectedTransactionEntity)
+
+    @Query("UPDATE pending_detected_transactions SET status = :status, linkedTransactionId = :linkedTxId WHERE id = :id")
+    suspend fun updatePendingDetectedStatus(id: Long, status: String, linkedTxId: Long? = null)
+
+    @Query("UPDATE pending_detected_transactions SET status = 'DISMISSED' WHERE status = 'PENDING'")
+    suspend fun dismissAllPendingDetectedTransactions()
+
+    @Query("DELETE FROM pending_detected_transactions WHERE status != 'PENDING' AND detectedAtMillis < :olderThanMillis")
+    suspend fun pruneProcessedDetectedTransactions(olderThanMillis: Long)
 }

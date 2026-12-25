@@ -138,6 +138,29 @@ data class GoalContributionEntity(
     val note: String = "",
 )
 
+@Entity(tableName = "pending_detected_transactions")
+data class PendingDetectedTransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val merchantName: String,
+    val amount: Double,
+    val transactionType: String = TransactionType.EXPENSE.name,
+    val bankHint: String = "",
+    val cardLastFour: String = "",
+    val matchedAccountId: Long? = null,
+    val suggestedCategory: String = "",
+    val detectedSources: String = DetectedNotificationSource.GOOGLE_WALLET.name,
+    val rawTitle: String = "",
+    val rawText: String = "",
+    val sourcePackage: String = "",
+    val detectedAtMillis: Long = System.currentTimeMillis(),
+    val status: String = PendingDetectionStatus.PENDING.name,
+    val linkedTransactionId: Long? = null,
+) {
+    val parsedTransactionType: TransactionType get() = TransactionType.fromName(transactionType)
+    val parsedStatus: PendingDetectionStatus get() = PendingDetectionStatus.fromName(status)
+    val parsedSources: List<DetectedNotificationSource> get() = DetectedNotificationSource.parseCsv(detectedSources)
+}
+
 /**
  * Resolves either a legacy FinanceCategory enum name (e.g. "FOOD") or a custom category name ("Restaurantes")
  * into its user-facing Spanish display name.

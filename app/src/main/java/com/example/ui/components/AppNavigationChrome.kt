@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.ImportExport
+import androidx.compose.material.icons.rounded.MarkEmailUnread
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +55,77 @@ data class BottomDockItem(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 )
+
+/**
+ * TopAppBar bell action button with a crisp pending-confirmation count badge.
+ * Preserves a full 48.dp touch target while visually matching the circular bordered menu button.
+ */
+@Composable
+fun PendingBellActionButton(
+    pendingCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val financeColors = LocalFinanceColors.current
+    val badgeText = if (pendingCount > 99) "99+" else pendingCount.toString()
+    val cd = if (pendingCount > 0) {
+        "Por confirmar: $pendingCount movimientos pendientes"
+    } else {
+        "Movimientos por confirmar"
+    }
+
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag("topbar_pending_bell_button"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(if (pendingCount > 0) financeColors.raisedSurface else financeColors.elevatedSurface)
+                .border(
+                    width = if (pendingCount > 0) 1.5.dp else 1.dp,
+                    color = if (pendingCount > 0) MaterialTheme.colorScheme.primary else financeColors.interactiveBorder,
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (pendingCount > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
+                contentDescription = cd,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        if (pendingCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 1.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .border(1.dp, MaterialTheme.colorScheme.background, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .testTag("topbar_pending_bell_badge"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = badgeText,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
 
 /**
  * Floating pill navigation bar paired with a circular '+' action button on the right,
@@ -182,10 +255,12 @@ fun FloatingBottomDock(
 fun FinanRNavigationDrawerSheet(
     currentRoute: String,
     isCategoriesTabSelected: Boolean,
+    pendingDetectedCount: Int = 0,
     onCloseDrawer: () -> Unit,
     onOpenAnalytics: () -> Unit,
     onOpenScheduledPayments: () -> Unit,
     onOpenCategories: () -> Unit,
+    onOpenPendingConfirmations: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenNotifications: () -> Unit,
 ) {
@@ -280,6 +355,20 @@ fun FinanRNavigationDrawerSheet(
             )
 
             DrawerMenuItemCard(
+                icon = Icons.Rounded.MarkEmailUnread,
+                title = "Por confirmar",
+                subtitle = if (pendingDetectedCount > 0) {
+                    "$pendingDetectedCount movimiento${if (pendingDetectedCount == 1) "" else "s"} de Wallet, SMS o correo"
+                } else {
+                    "Compras detectadas de Wallet, SMS y correo"
+                },
+                selected = false,
+                badgeText = if (pendingDetectedCount > 0) pendingDetectedCount.toString() else null,
+                onClick = onOpenPendingConfirmations,
+                testTag = "drawer_item_pending_confirmations",
+            )
+
+            DrawerMenuItemCard(
                 icon = Icons.Rounded.ImportExport,
                 title = "Exportar e importar",
                 subtitle = "Respaldo completo JSON y CSV",
@@ -291,7 +380,7 @@ fun FinanRNavigationDrawerSheet(
             DrawerMenuItemCard(
                 icon = Icons.Rounded.NotificationsActive,
                 title = "Notificaciones",
-                subtitle = "Alertas de cortes y vencimientos",
+                subtitle = "Alertas de cortes, pagos y detección",
                 selected = false,
                 onClick = onOpenNotifications,
                 testTag = "drawer_item_notifications",
@@ -308,6 +397,7 @@ private fun DrawerMenuItemCard(
     title: String,
     subtitle: String,
     selected: Boolean,
+    badgeText: String? = null,
     onClick: () -> Unit,
     testTag: String,
 ) {
@@ -362,6 +452,23 @@ private fun DrawerMenuItemCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (!badgeText.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
             }
         }
     }

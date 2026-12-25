@@ -11,6 +11,8 @@ import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.GoalContributionFundingMode
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.PendingDetectedTransactionEntity
+import com.example.data.model.PendingDetectionStatus
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
@@ -31,6 +33,8 @@ class FinanceRepository(private val database: FinanceDatabase) {
     val categories: Flow<List<CategoryEntity>> = dao.observeCategories()
     val savingsGoals: Flow<List<SavingsGoalEntity>> = dao.observeSavingsGoals()
     val goalContributions: Flow<List<GoalContributionEntity>> = dao.observeGoalContributions()
+    val pendingDetectedTransactions: Flow<List<PendingDetectedTransactionEntity>> =
+        dao.observePendingDetectedTransactions()
 
     suspend fun ensureSeeded(context: Context) {
         InitialDataSeeder.seedIfNeeded(context, database)
@@ -1066,6 +1070,104 @@ class FinanceRepository(private val database: FinanceDatabase) {
             PaymentNotificationManager.savePreferences(context, prefs)
         }
     }
+
+    // --- Auto-Detected Pending Transactions (Por confirmar) ---
+
+    suspend fun confirmPendingAsIncomeOrExpense(
+        pendingId: Long,
+        title: String,
+        amount: Double,
+        type: TransactionType,
+        categoryName: String,
+        accountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) {
+        database.withTransaction {
+            recordIncomeOrExpense(
+                title = title,
+                amount = amount,
+                type = type,
+                categoryName = categoryName,
+                accountId = accountId,
+                dateMillis = dateMillis,
+                note = note,
+            )
+            dao.updatePendingDetectedStatus(
+                id = pendingId,
+                status = PendingDetectionStatus.CONFIRMED.name,
+                linkedTxId = null,
+            )
+        }
+    }
+
+    suspend fun confirmPendingAsTransfer(
+        pendingId: Long,
+        title: String,
+        amount: Double,
+        fromAccountId: Long,
+        toAccountId: Long,
+        dateMillis: Long,
+        note: String,
+    ) {
+        database.withTransaction {
+            recordTransfer(
+                title = title,
+                amount = amount,
+                fromAccountId = fromAccountId,
+                toAccountId = toAccountId,
+                dateMillis = dateMillis,
+                note = note,
+            )
+            dao.updatePendingDetectedStatus(
+                id = pendingId,
+                status = PendingDetectionStatus.CONFIRMED.name,
+                linkedTxId = null,
+            )
+        }
+    }
+
+    suspend fun confirmPendingAsInstallment(
+        pendingId: Long,
+        creditCardId: Long,
+        description: String,
+        totalAmount: Double,
+        totalMonths: Int,
+        categoryName: String,
+        startDateMillis: Long,
+        note: String,
+    ) {
+        database.withTransaction {
+            recordInstallmentPurchase(
+                creditCardId = creditCardId,
+                description = description,
+                totalAmount = totalAmount,
+                totalMonths = totalMonths,
+                categoryName = categoryName,
+                startDateMillis = startDateMillis,
+                note = note,
+            )
+            dao.updatePendingDetectedStatus(
+                id = pendingId,
+                status = PendingDetectionStatus.CONFIRMED.name,
+                linkedTxId = null,
+            )
+        }
+    }
+
+    suspend fun dismissPendingDetectedTransaction(pendingId: Long) {
+        dao.updatePendingDetectedStatus(
+            id = pendingId,
+            status = PendingDetectionStatus.DISMISSED.name,
+            linkedTxId = null,
+        )
+    }
+
+    suspend fun dismissAllPendingDetectedTransactions() {
+        dao.dismissAllPendingDetectedTransactions()
+    }
+
+    suspend fun countPendingDetectedTransactions(): Int = dao.countPendingDetectedTransactions()
 
     // --- Balance math helpers ---
 

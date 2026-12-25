@@ -51,6 +51,12 @@ object FinanceFormatters {
         return fmt.format(Date(millis))
     }
 
+    fun dateTime(millis: Long): String {
+        val datePart = SimpleDateFormat("d MMM yyyy", esLocale).format(Date(millis))
+        val timePart = SimpleDateFormat("h:mm a", esLocale).format(Date(millis))
+        return "$datePart · $timePart"
+    }
+
     fun dayMonthYear(millis: Long): String {
         val fmt = SimpleDateFormat("dd/MM/yyyy", esLocale)
         return fmt.format(Date(millis))

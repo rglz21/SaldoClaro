@@ -105,6 +105,12 @@ fun AddTransactionSheet(
     preselectedAccountId: Long? = null,
     preselectedDestinationId: Long? = null,
     initialDateMillis: Long? = null,
+    initialTitle: String? = null,
+    initialAmount: Double? = null,
+    initialCategoryName: String? = null,
+    initialNote: String? = null,
+    sheetTitleOverride: String? = null,
+    confirmButtonLabel: String? = null,
     hideBalances: Boolean = false,
     onDismiss: () -> Unit,
     onCreateAccountFirst: (AccountType) -> Unit,
@@ -185,27 +191,36 @@ fun AddTransactionSheet(
     }
 
     var mode by remember(editingTransaction?.id) { mutableStateOf(resolvedInitialMode) }
-    var title by remember(editingTransaction?.id, editingInstallmentPlan?.id) {
+    var title by remember(editingTransaction?.id, editingInstallmentPlan?.id, initialTitle) {
         mutableStateOf(
             when {
                 isEditingMsiPurchase -> editingInstallmentPlan?.description ?: editingTransaction?.title.orEmpty()
                 editingTransaction != null -> editingTransaction.title
+                !initialTitle.isNullOrBlank() -> initialTitle
                 else -> ""
             }
         )
     }
-    var amountExpression by remember(editingTransaction?.id) {
+    var amountExpression by remember(editingTransaction?.id, initialAmount) {
         mutableStateOf(
-            editingTransaction?.let {
-                AmountCalculatorEngine.normalizeInitialAmount(String.format(Locale.US, "%.2f", it.amount))
-            }.orEmpty()
+            when {
+                editingTransaction != null ->
+                    AmountCalculatorEngine.normalizeInitialAmount(String.format(Locale.US, "%.2f", editingTransaction.amount))
+                initialAmount != null && initialAmount > 0.0 ->
+                    AmountCalculatorEngine.normalizeInitialAmount(String.format(Locale.US, "%.2f", initialAmount))
+                else -> ""
+            }
         )
     }
     val amountEvaluation = remember(amountExpression) {
         AmountCalculatorEngine.evaluate(amountExpression)
     }
-    var showCalculator by remember(editingTransaction?.id) { mutableStateOf(!isEditing) }
-    var note by remember(editingTransaction?.id) { mutableStateOf(editingTransaction?.note.orEmpty()) }
+    var showCalculator by remember(editingTransaction?.id, initialAmount) {
+        mutableStateOf(!isEditing && (initialAmount == null || initialAmount <= 0.0))
+    }
+    var note by remember(editingTransaction?.id, initialNote) {
+        mutableStateOf(editingTransaction?.note ?: initialNote.orEmpty())
+    }
     var selectedDateMillis by remember(editingTransaction?.id, initialDateMillis) {
         mutableLongStateOf(editingTransaction?.dateMillis ?: initialDateMillis ?: System.currentTimeMillis())
     }
@@ -254,8 +269,9 @@ fun AddTransactionSheet(
         }
     }
 
-    var selectedCategory by remember(editingTransaction?.id, filteredCategories) {
-        val matched = editingTransaction?.categoryLabel?.let { catLabel ->
+    var selectedCategory by remember(editingTransaction?.id, initialCategoryName, filteredCategories) {
+        val preferredName = editingTransaction?.categoryLabel ?: initialCategoryName
+        val matched = preferredName?.let { catLabel ->
             filteredCategories.firstOrNull { it.name.equals(catLabel, ignoreCase = true) }
         }
         mutableStateOf(matched ?: filteredCategories.firstOrNull())
@@ -341,7 +357,7 @@ fun AddTransactionSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
             Text(
-                text = if (isEditing) "Editar movimiento" else "Registrar movimiento",
+                text = sheetTitleOverride ?: if (isEditing) "Editar movimiento" else "Registrar movimiento",
                 style = MaterialTheme.typography.headlineSmall,
             )
 
@@ -869,7 +885,7 @@ fun AddTransactionSheet(
                         .weight(1.3f)
                         .testTag("save_tx_button"),
                 ) {
-                    Text(if (isEditing) "Guardar cambios" else "Guardar")
+                    Text(confirmButtonLabel ?: if (isEditing) "Guardar cambios" else "Guardar")
                 }
             }
 

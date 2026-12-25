@@ -78,11 +78,13 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.CategoryEntity
+import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.RecurringKind
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
+import com.example.notifications.AutoDetectPreferencesManager
 import com.example.notifications.PaymentNotificationManager
 import com.example.ui.screens.AccountsScreen
 import com.example.ui.screens.AnalyticsScreen
@@ -107,12 +109,14 @@ import com.example.ui.sheets.CreditCardPeriodHistorySheet
 import com.example.ui.sheets.GoalDetailSheet
 import com.example.ui.sheets.MovementSheetMode
 import com.example.ui.sheets.NotificationSettingsSheet
+import com.example.ui.sheets.PendingTransactionsSheet
 import com.example.ui.sheets.ScheduledDetailSheet
 import com.example.ui.sheets.TransactionDetailSheet
 import com.example.ui.components.BorderedIconButton
 import com.example.ui.components.BottomDockItem
 import com.example.ui.components.FinanRNavigationDrawerSheet
 import com.example.ui.components.FloatingBottomDock
+import com.example.ui.components.PendingBellActionButton
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.SaldoClaroTheme
 import com.example.ui.viewmodel.FinanceViewModel
@@ -152,6 +156,7 @@ private data class MovementSheetRequest(
     val destinationAccountId: Long? = null,
     val initialDateMillis: Long? = null,
     val editing: TransactionEntity? = null,
+    val confirmingPending: PendingDetectedTransactionEntity? = null,
 )
 
 private data class AccountSheetRequest(
@@ -178,6 +183,8 @@ private data class GoalSheetRequest(
 )
 
 class MainActivity : ComponentActivity() {
+    private var openPendingSignal = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -185,10 +192,25 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         val openCalendar = intent?.getBooleanExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, false) == true
+        if (intent?.getBooleanExtra(AutoDetectPreferencesManager.EXTRA_OPEN_PENDING, false) == true) {
+            openPendingSignal.value = true
+        }
         setContent {
             SaldoClaroTheme(darkTheme = true) {
-                SaldoClaroApp(openCalendarOnStart = openCalendar)
+                SaldoClaroApp(
+                    openCalendarOnStart = openCalendar,
+                    openPendingSignal = openPendingSignal.value,
+                    onConsumeOpenPendingSignal = { openPendingSignal.value = false },
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(AutoDetectPreferencesManager.EXTRA_OPEN_PENDING, false)) {
+            openPendingSignal.value = true
         }
     }
 }
@@ -197,6 +219,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun SaldoClaroApp(
     openCalendarOnStart: Boolean = false,
+    openPendingSignal: Boolean = false,
+    onConsumeOpenPendingSignal: () -> Unit = {},
     viewModel: FinanceViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -216,6 +240,14 @@ fun SaldoClaroApp(
     var goalSheet by remember { mutableStateOf<GoalSheetRequest?>(null) }
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showBackupSheet by remember { mutableStateOf(false) }
+    var showPendingConfirmationsSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openPendingSignal) {
+        if (openPendingSignal) {
+            showPendingConfirmationsSheet = true
+            onConsumeOpenPendingSignal()
+        }
+    }
 
     // Sub-view modes
     var transactionsViewMode by remember { mutableStateOf(TransactionsViewMode.CALENDAR) }
@@ -367,6 +399,7 @@ fun SaldoClaroApp(
             FinanRNavigationDrawerSheet(
                 currentRoute = currentRoute,
                 isCategoriesTabSelected = analyticsTabMode == AnalyticsTabMode.CATEGORIES,
+                pendingDetectedCount = state.pendingDetectedCount,
                 onCloseDrawer = { appScope.launch { drawerState.close() } },
                 onOpenAnalytics = {
                     analyticsTabMode = AnalyticsTabMode.ANALYTICS
@@ -381,6 +414,10 @@ fun SaldoClaroApp(
                     analyticsTabMode = AnalyticsTabMode.CATEGORIES
                     appScope.launch { drawerState.close() }
                     navigateToTab(ROUTE_ANALYTICS)
+                },
+                onOpenPendingConfirmations = {
+                    appScope.launch { drawerState.close() }
+                    showPendingConfirmationsSheet = true
                 },
                 onOpenBackup = {
                     appScope.launch { drawerState.close() }
@@ -531,6 +568,14 @@ fun SaldoClaroApp(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                },
+                                actions = {
+                                    Box(modifier = Modifier.padding(end = 6.dp)) {
+                                        PendingBellActionButton(
+                                            pendingCount = state.pendingDetectedCount,
+                                            onClick = { showPendingConfirmationsSheet = true },
+                                        )
+                                    }
                                 },
                                 colors = TopAppBarDefaults.topAppBarColors(
                                     containerColor = MaterialTheme.colorScheme.background,
@@ -823,10 +868,16 @@ fun SaldoClaroApp(
         )
     }
 
-    // Create / Edit Modal Bottom Sheets
+    // Create / Edit / Confirm Modal Bottom Sheets
     movementSheet?.let { req ->
         val editingPlan = req.editing?.installmentPlanId?.let { pid ->
             state.installmentPlans.firstOrNull { it.id == pid }
+        }
+        val pending = req.confirmingPending
+        val pendingNote = pending?.let { p ->
+            val srcLabels = p.parsedSources.joinToString(" · ") { it.labelEs }
+            val bankPart = p.bankHint.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            "Detectado vía $srcLabels$bankPart"
         }
         AddTransactionSheet(
             accounts = state.accounts,
@@ -835,24 +886,68 @@ fun SaldoClaroApp(
             editingTransaction = req.editing,
             editingInstallmentPlan = editingPlan,
             initialMode = req.mode,
-            preselectedAccountId = req.sourceAccountId,
+            preselectedAccountId = req.sourceAccountId ?: pending?.matchedAccountId,
             preselectedDestinationId = req.destinationAccountId,
-            initialDateMillis = req.initialDateMillis,
+            initialDateMillis = req.initialDateMillis ?: pending?.detectedAtMillis,
+            initialTitle = pending?.merchantName,
+            initialAmount = pending?.amount,
+            initialCategoryName = pending?.suggestedCategory?.takeIf { it.isNotBlank() },
+            initialNote = pendingNote,
+            sheetTitleOverride = if (pending != null) "Confirmar movimiento" else null,
+            confirmButtonLabel = if (pending != null) "Confirmar" else null,
             hideBalances = state.hideBalances,
             onDismiss = { movementSheet = null },
             onCreateAccountFirst = { suggestedType ->
                 accountSheet = AccountSheetRequest(initialType = suggestedType)
             },
             onRecordIncomeOrExpense = { title, amount, type, categoryName, accountId, dateMillis, note ->
-                viewModel.recordIncomeOrExpense(title, amount, type, categoryName, accountId, dateMillis, note)
+                if (pending != null) {
+                    viewModel.confirmPendingAsIncomeOrExpense(
+                        pendingId = pending.id,
+                        title = title,
+                        amount = amount,
+                        type = type,
+                        categoryName = categoryName,
+                        accountId = accountId,
+                        dateMillis = dateMillis,
+                        note = note,
+                    )
+                } else {
+                    viewModel.recordIncomeOrExpense(title, amount, type, categoryName, accountId, dateMillis, note)
+                }
                 movementSheet = null
             },
             onRecordTransfer = { title, amount, fromId, toId, dateMillis, note ->
-                viewModel.recordTransfer(title, amount, fromId, toId, dateMillis, note)
+                if (pending != null) {
+                    viewModel.confirmPendingAsTransfer(
+                        pendingId = pending.id,
+                        title = title,
+                        amount = amount,
+                        fromAccountId = fromId,
+                        toAccountId = toId,
+                        dateMillis = dateMillis,
+                        note = note,
+                    )
+                } else {
+                    viewModel.recordTransfer(title, amount, fromId, toId, dateMillis, note)
+                }
                 movementSheet = null
             },
             onRecordInstallment = { cardId, desc, totalAmt, months, catName, dateMillis, note ->
-                viewModel.recordInstallmentPurchase(cardId, desc, totalAmt, months, catName, dateMillis, note)
+                if (pending != null) {
+                    viewModel.confirmPendingAsInstallment(
+                        pendingId = pending.id,
+                        creditCardId = cardId,
+                        description = desc,
+                        totalAmount = totalAmt,
+                        totalMonths = months,
+                        categoryName = catName,
+                        startDateMillis = dateMillis,
+                        note = note,
+                    )
+                } else {
+                    viewModel.recordInstallmentPurchase(cardId, desc, totalAmt, months, catName, dateMillis, note)
+                }
                 movementSheet = null
             },
             onUpdateIncomeOrExpense = { txId, title, amount, type, categoryName, accountId, dateMillis, note ->
@@ -930,9 +1025,39 @@ fun SaldoClaroApp(
             accounts = state.accounts,
             scheduledPayments = state.scheduledPayments,
             hideBalances = state.hideBalances,
+            pendingDetectedCount = state.pendingDetectedCount,
+            onOpenPendingConfirmations = { showPendingConfirmationsSheet = true },
             onDismiss = { showNotificationSettings = false },
             onStatusMessage = { msg ->
                 appScope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+        )
+    }
+
+    if (showPendingConfirmationsSheet) {
+        PendingTransactionsSheet(
+            pendingItems = state.pendingDetectedTransactions,
+            accounts = state.accounts,
+            hideBalances = state.hideBalances,
+            onDismiss = { showPendingConfirmationsSheet = false },
+            onReviewItem = { pending ->
+                val mode = when (pending.parsedTransactionType) {
+                    TransactionType.INCOME -> MovementSheetMode.INCOME
+                    TransactionType.TRANSFER -> MovementSheetMode.TRANSFER
+                    TransactionType.EXPENSE -> MovementSheetMode.EXPENSE
+                }
+                movementSheet = MovementSheetRequest(
+                    mode = mode,
+                    sourceAccountId = pending.matchedAccountId,
+                    initialDateMillis = pending.detectedAtMillis,
+                    confirmingPending = pending,
+                )
+            },
+            onDismissItem = { pending ->
+                viewModel.dismissPendingDetectedTransaction(pending.id)
+            },
+            onDismissAll = {
+                viewModel.dismissAllPendingDetectedTransactions()
             },
         )
     }

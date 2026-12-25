@@ -150,3 +150,37 @@ enum class GoalContributionFundingMode(val labelEs: String, val descriptionEs: S
     ),
 }
 
+enum class DetectedNotificationSource(val labelEs: String) {
+    GOOGLE_WALLET("Google Wallet"),
+    SMS("SMS"),
+    EMAIL("Correo"),
+    BANK_APP("App bancaria");
+
+    companion object {
+        fun fromName(raw: String): DetectedNotificationSource =
+            entries.firstOrNull { it.name == raw } ?: BANK_APP
+
+        fun parseCsv(raw: String): List<DetectedNotificationSource> =
+            raw.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { fromName(it) }
+                .distinct()
+
+        fun toCsv(sources: Iterable<DetectedNotificationSource>): String =
+            sources.distinct().joinToString(",") { it.name }
+    }
+}
+
+enum class PendingDetectionStatus {
+    PENDING,
+    CONFIRMED,
+    DISMISSED;
+
+    companion object {
+        fun fromName(raw: String): PendingDetectionStatus =
+            entries.firstOrNull { it.name == raw } ?: PENDING
+    }
+}
+
+

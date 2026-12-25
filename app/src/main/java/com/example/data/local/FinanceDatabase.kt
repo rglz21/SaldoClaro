@@ -11,6 +11,7 @@ import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
@@ -25,8 +26,9 @@ import com.example.data.model.TransactionEntity
         BudgetEntity::class,
         SavingsGoalEntity::class,
         GoalContributionEntity::class,
+        PendingDetectedTransactionEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -106,6 +108,32 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_detected_transactions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `merchantName` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `transactionType` TEXT NOT NULL,
+                        `bankHint` TEXT NOT NULL,
+                        `cardLastFour` TEXT NOT NULL,
+                        `matchedAccountId` INTEGER,
+                        `suggestedCategory` TEXT NOT NULL,
+                        `detectedSources` TEXT NOT NULL,
+                        `rawTitle` TEXT NOT NULL,
+                        `rawText` TEXT NOT NULL,
+                        `sourcePackage` TEXT NOT NULL,
+                        `detectedAtMillis` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `linkedTransactionId` INTEGER
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): FinanceDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -113,7 +141,7 @@ abstract class FinanceDatabase : RoomDatabase() {
                     FinanceDatabase::class.java,
                     "saldoclaro_finance.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                 INSTANCE = instance
                 instance
