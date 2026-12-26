@@ -1,5 +1,9 @@
 package com.example.ui.sheets
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,8 +30,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,13 +56,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
@@ -70,9 +84,13 @@ import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.viewmodel.CreditCardSummary
 import com.example.util.AmountCalculatorEngine
+import com.example.util.BankNotificationParser
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
+import com.example.util.ReceiptScanner
+import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 enum class MovementSheetMode(val labelEs: String) {
     EXPENSE("Gasto"),
@@ -287,6 +305,226 @@ fun AddTransactionSheet(
     }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var showScanSourceDialog by remember { mutableStateOf(false) }
+    var isScanningReceipt by remember { mutableStateOf(false) }
+    var scanFeedbackMessage by remember { mutableStateOf<String?>(null) }
+    var scanFeedbackIsError by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+
+    fun processScannedImage(uri: Uri, tempFileToDelete: File? = null) {
+        isScanningReceipt = true
+        scanFeedbackMessage = null
+        scanFeedbackIsError = false
+        errorMessage = null
+        coroutineScope.launch {
+            val scanResult = ReceiptScanner.scanImageUri(context, uri)
+            ReceiptScanner.deleteTempFileQuietly(tempFileToDelete)
+            isScanningReceipt = false
+
+            scanResult.onSuccess { detected ->
+                val detectedAmount = detected.amount
+                val detectedReason = detected.reason?.takeIf { it.isNotBlank() }
+
+                if (detectedAmount != null && detectedAmount > 0.0) {
+                    amountExpression = AmountCalculatorEngine.normalizeInitialAmount(
+                        String.format(Locale.US, "%.2f", detectedAmount)
+                    )
+                    showCalculator = false
+                }
+                if (detectedReason != null) {
+                    title = detectedReason
+                    if (mode != MovementSheetMode.TRANSFER && filteredCategories.isNotEmpty()) {
+                        val txType = if (mode == MovementSheetMode.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+                        val suggestedCatName = BankNotificationParser.suggestCategoryName(
+                            merchantName = detectedReason,
+                            transactionType = txType,
+                            categories = filteredCategories,
+                        )
+                        filteredCategories.firstOrNull { it.name.equals(suggestedCatName, ignoreCase = true) }
+                            ?.let { selectedCategory = it }
+                    }
+                }
+
+                when {
+                    detectedAmount != null && detectedReason != null -> {
+                        scanFeedbackIsError = false
+                        scanFeedbackMessage = "Detectado: ${FinanceFormatters.currency(detectedAmount, hideBalances)} · $detectedReason"
+                    }
+                    detectedAmount != null -> {
+                        scanFeedbackIsError = false
+                        scanFeedbackMessage = "Monto detectado: ${FinanceFormatters.currency(detectedAmount, hideBalances)} (no se encontró motivo)"
+                    }
+                    detectedReason != null -> {
+                        scanFeedbackIsError = false
+                        scanFeedbackMessage = "Motivo detectado: $detectedReason (no se encontró monto)"
+                    }
+                    else -> {
+                        scanFeedbackIsError = true
+                        scanFeedbackMessage = "No se encontró monto ni motivo en la imagen. Intenta con una foto o captura más clara."
+                    }
+                }
+            }.onFailure {
+                scanFeedbackIsError = true
+                scanFeedbackMessage = "No se pudo leer la imagen seleccionada. Intenta de nuevo."
+            }
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { selectedUri ->
+        if (selectedUri != null) {
+            processScannedImage(selectedUri)
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { saved ->
+        val capturedUri = pendingCameraUri
+        val capturedFile = pendingCameraFile
+        pendingCameraUri = null
+        pendingCameraFile = null
+        if (saved && capturedUri != null) {
+            processScannedImage(capturedUri, tempFileToDelete = capturedFile)
+        } else {
+            ReceiptScanner.deleteTempFileQuietly(capturedFile)
+        }
+    }
+
+    if (showScanSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showScanSourceDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = "Escanear comprobante",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Elige una foto de tu factura o una captura de pantalla para detectar el monto y el motivo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Surface(
+                        onClick = {
+                            showScanSourceDialog = false
+                            try {
+                                val (uri, file) = ReceiptScanner.createTempScanImageUri(context)
+                                pendingCameraUri = uri
+                                pendingCameraFile = file
+                                takePictureLauncher.launch(uri)
+                            } catch (_: Exception) {
+                                scanFeedbackIsError = true
+                                scanFeedbackMessage = "No se pudo abrir la cámara en este dispositivo."
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = financeColors.elevatedSurface,
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("scan_source_camera_option"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoCamera,
+                                contentDescription = "Tomar foto",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Tomar foto",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "Fotografiar ticket, recibo o factura",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            showScanSourceDialog = false
+                            try {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            } catch (_: Exception) {
+                                scanFeedbackIsError = true
+                                scanFeedbackMessage = "No se pudo abrir el selector de imágenes."
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = financeColors.elevatedSurface,
+                        border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("scan_source_gallery_option"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = "Elegir captura o foto",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Elegir captura o foto",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "Seleccionar captura de pantalla o galería",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showScanSourceDialog = false },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = financeColors.elevatedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+
     if (showDatePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)
         DatePickerDialog(
@@ -458,6 +696,91 @@ fun AddTransactionSheet(
                 }
                 Spacer(Modifier.height(16.dp))
                 return@Column
+            }
+
+            // Escanear button placed directly between transaction type selector and Monto field
+            OutlinedButton(
+                onClick = {
+                    showCalculator = false
+                    showScanSourceDialog = true
+                },
+                enabled = !isScanningReceipt,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isScanningReceipt) MaterialTheme.colorScheme.primary else financeColors.interactiveBorder,
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = financeColors.elevatedSurface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("tx_scan_receipt_button"),
+            ) {
+                if (isScanningReceipt) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Escaneando imagen...",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.DocumentScanner,
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Escanear",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "· Foto o captura",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = scanFeedbackMessage != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                scanFeedbackMessage?.let { msg ->
+                    Surface(
+                        color = financeColors.elevatedSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (scanFeedbackIsError) MaterialTheme.colorScheme.error else financeColors.activeBorder,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tx_scan_feedback_banner"),
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (scanFeedbackIsError) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
             }
 
             CalculatorAmountField(
