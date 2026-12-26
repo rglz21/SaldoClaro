@@ -295,7 +295,8 @@ object PaymentNotificationManager {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_r)
+            .setColor(AutoDetectPreferencesManager.NOTIFICATION_ACCENT_RED)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

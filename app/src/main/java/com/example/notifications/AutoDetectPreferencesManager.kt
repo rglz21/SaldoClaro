@@ -20,7 +20,6 @@ data class AutoDetectPreferences(
     val detectGoogleWallet: Boolean = true,
     val detectSms: Boolean = true,
     val detectEmail: Boolean = true,
-    val detectBankApps: Boolean = true,
     val notifyOnPending: Boolean = true,
 ) {
     fun isSourceEnabled(source: DetectedNotificationSource): Boolean {
@@ -29,7 +28,7 @@ data class AutoDetectPreferences(
             DetectedNotificationSource.GOOGLE_WALLET -> detectGoogleWallet
             DetectedNotificationSource.SMS -> detectSms
             DetectedNotificationSource.EMAIL -> detectEmail
-            DetectedNotificationSource.BANK_APP -> detectBankApps
+            DetectedNotificationSource.BANK_APP -> false
         }
     }
 }
@@ -37,6 +36,7 @@ data class AutoDetectPreferences(
 object AutoDetectPreferencesManager {
     const val CHANNEL_PENDING_ID = "finanr_pending_transactions"
     const val EXTRA_OPEN_PENDING = "extra_open_pending_transactions"
+    const val NOTIFICATION_ACCENT_RED = 0xFFE53935.toInt()
     private const val PENDING_NOTIFICATION_ID = 88421
 
     private const val PREFS_NAME = "finanr_autodetect_prefs"
@@ -44,7 +44,6 @@ object AutoDetectPreferencesManager {
     private const val KEY_WALLET = "autodetect_wallet"
     private const val KEY_SMS = "autodetect_sms"
     private const val KEY_EMAIL = "autodetect_email"
-    private const val KEY_BANK_APPS = "autodetect_bank_apps"
     private const val KEY_NOTIFY_PENDING = "autodetect_notify_pending"
 
     fun getPreferences(context: Context): AutoDetectPreferences {
@@ -54,7 +53,6 @@ object AutoDetectPreferencesManager {
             detectGoogleWallet = prefs.getBoolean(KEY_WALLET, true),
             detectSms = prefs.getBoolean(KEY_SMS, true),
             detectEmail = prefs.getBoolean(KEY_EMAIL, true),
-            detectBankApps = prefs.getBoolean(KEY_BANK_APPS, true),
             notifyOnPending = prefs.getBoolean(KEY_NOTIFY_PENDING, true),
         )
     }
@@ -65,7 +63,6 @@ object AutoDetectPreferencesManager {
             .putBoolean(KEY_WALLET, updated.detectGoogleWallet)
             .putBoolean(KEY_SMS, updated.detectSms)
             .putBoolean(KEY_EMAIL, updated.detectEmail)
-            .putBoolean(KEY_BANK_APPS, updated.detectBankApps)
             .putBoolean(KEY_NOTIFY_PENDING, updated.notifyOnPending)
             .apply()
     }
@@ -138,7 +135,8 @@ object AutoDetectPreferencesManager {
         val body = "$latestMerchant · ${FinanceFormatters.currency(latestAmount)}. Toca para revisar y confirmar."
 
         val notification = NotificationCompat.Builder(context, CHANNEL_PENDING_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_r)
+            .setColor(NOTIFICATION_ACCENT_RED)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

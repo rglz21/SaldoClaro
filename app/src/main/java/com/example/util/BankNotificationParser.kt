@@ -41,7 +41,7 @@ sealed class DeduplicationDecision {
 object BankNotificationParser {
 
     const val DEDUP_WINDOW_MILLIS = 30L * 60L * 1000L // 30 minutes across Wallet / SMS / Email
-    private const val CROSS_SOURCE_NO_MERCHANT_WINDOW_MILLIS = 10L * 60L * 1000L // 10 minutes fallback
+    private const val CROSS_SOURCE_FALLBACK_WINDOW_MILLIS = 20L * 60L * 1000L // 20 minutes cross-source fallback
     private const val SAME_PACKAGE_REPOST_WINDOW_MILLIS = 2L * 60L * 1000L // 2 minutes repost guard
 
     private val walletPackages = setOf(
@@ -246,7 +246,7 @@ object BankNotificationParser {
                 DetectedNotificationSource.SMS
             pkg in emailPackages || pkg.contains(".mail") || pkg.contains(".email") ->
                 DetectedNotificationSource.EMAIL
-            else -> DetectedNotificationSource.BANK_APP
+            else -> null
         }
     }
 
@@ -412,17 +412,13 @@ object BankNotificationParser {
             return true
         }
 
-        // 5. Cross-source fallback (Wallet + SMS + Email arriving for the same purchase when one
-        //    channel omits the merchant name or card digits, e.g. Wallet has merchant and SMS only has bank/amount)
+        // 5. Cross-source fallback (Wallet + SMS + Email arriving for the same purchase):
+        //    even if one channel omits digits or abbreviates the merchant name, exact same amount
+        //    across distinct sources within 20 minutes (with non-conflicting cards) is the same purchase.
         val existingSources = existing.parsedSources
         val isCrossSource = incoming.source !in existingSources
-        if (isCrossSource && timeDiff <= CROSS_SOURCE_NO_MERCHANT_WINDOW_MILLIS) {
-            val eitherMerchantGeneric = isGenericMerchant(existing.merchantName) ||
-                isGenericMerchant(incoming.merchantName)
-            val eitherMissingDigits = existing.cardLastFour.isBlank() || incoming.cardLastFour.isBlank()
-            if (eitherMerchantGeneric || eitherMissingDigits) {
-                return true
-            }
+        if (isCrossSource && timeDiff <= CROSS_SOURCE_FALLBACK_WINDOW_MILLIS) {
+            return true
         }
 
         return false

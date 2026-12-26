@@ -236,4 +236,50 @@ class BankNotificationParserTest {
         assertEquals(TransactionType.INCOME, income!!.transactionType)
         assertEquals(350.0, income.amount, 0.001)
     }
+
+    @Test
+    fun ignoresDirectBankAppNotificationsAndOnlyCapturesWalletSmsEmail() {
+        val bankPush = BankNotificationParser.parse(
+            packageName = "com.bancoagricola.bancamovil",
+            title = "Banco Agrícola",
+            text = "Compra aprobada por $25.00 en SUPER SELECTOS con tarjeta ****1234",
+        )
+        assertNull(bankPush)
+    }
+
+    @Test
+    fun deduplicatesCrossSourceEvenWhenEmailAbbreviatesMerchantName() {
+        val t0 = 1_700_000_000_000L
+        val walletSaved = PendingDetectedTransactionEntity(
+            id = 40L,
+            merchantName = "Starbucks",
+            amount = 5.25,
+            transactionType = TransactionType.EXPENSE.name,
+            bankHint = "Visa",
+            cardLastFour = "",
+            detectedSources = DetectedNotificationSource.GOOGLE_WALLET.name,
+            detectedAtMillis = t0,
+            status = PendingDetectionStatus.PENDING.name,
+        )
+
+        val email = BankNotificationParser.parse(
+            packageName = "com.google.android.gm",
+            title = "Banco Cuscatlán · Aviso de consumo",
+            text = "Compra aprobada por $5.25 en SBUX COFFEE #402 SV",
+            postedAtMillis = t0 + 12L * 60_000L, // 12 minutes later
+        )!!
+
+        val decision = BankNotificationParser.evaluateDeduplication(
+            incoming = email,
+            recentItems = listOf(walletSaved),
+            accounts = sampleAccounts,
+            categories = sampleCategories,
+        )
+        assertTrue(decision is DeduplicationDecision.MergeIntoExisting)
+        val merged = (decision as DeduplicationDecision.MergeIntoExisting).mergedEntity
+        assertEquals(
+            listOf(DetectedNotificationSource.GOOGLE_WALLET, DetectedNotificationSource.EMAIL),
+            merged.parsedSources,
+        )
+    }
 }

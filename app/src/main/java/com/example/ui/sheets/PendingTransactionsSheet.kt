@@ -324,14 +324,6 @@ fun PendingTransactionsSheet(
                             onCheckedChange = { updatePrefs(prefs.copy(detectEmail = it)) },
                             testTag = "autodetect_email_switch",
                         )
-                        SourceToggleRow(
-                            title = "Apps bancarias",
-                            subtitle = "Notificaciones push directas de tu banco",
-                            checked = prefs.detectBankApps,
-                            enabled = prefs.enabled,
-                            onCheckedChange = { updatePrefs(prefs.copy(detectBankApps = it)) },
-                            testTag = "autodetect_bank_switch",
-                        )
                         HorizontalDivider(color = financeColors.subtleBorder)
                         SourceToggleRow(
                             title = "Avisar cuando haya pendientes",
