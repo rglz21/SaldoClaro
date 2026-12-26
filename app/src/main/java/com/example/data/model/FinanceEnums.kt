@@ -151,9 +151,10 @@ enum class GoalContributionFundingMode(val labelEs: String, val descriptionEs: S
 }
 
 enum class DetectedNotificationSource(val labelEs: String) {
-    GOOGLE_WALLET("Google Wallet"),
+    WHATSAPP("WhatsApp"),
     SMS("SMS"),
     EMAIL("Correo"),
+    GOOGLE_WALLET("Google Wallet"),
     BANK_APP("App bancaria");
 
     companion object {

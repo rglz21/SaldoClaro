@@ -358,9 +358,9 @@ fun FinanRNavigationDrawerSheet(
                 icon = Icons.Rounded.MarkEmailUnread,
                 title = "Por confirmar",
                 subtitle = if (pendingDetectedCount > 0) {
-                    "$pendingDetectedCount movimiento${if (pendingDetectedCount == 1) "" else "s"} de Wallet, SMS o correo"
+                    "$pendingDetectedCount movimiento${if (pendingDetectedCount == 1) "" else "s"} de WhatsApp, SMS o correo"
                 } else {
-                    "Compras detectadas de Wallet, SMS y correo"
+                    "Cobros detectados de WhatsApp, SMS y correo"
                 },
                 selected = false,
                 badgeText = if (pendingDetectedCount > 0) pendingDetectedCount.toString() else null,

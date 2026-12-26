@@ -44,11 +44,9 @@ object BankNotificationParser {
     private const val CROSS_SOURCE_FALLBACK_WINDOW_MILLIS = 20L * 60L * 1000L // 20 minutes cross-source fallback
     private const val SAME_PACKAGE_REPOST_WINDOW_MILLIS = 2L * 60L * 1000L // 2 minutes repost guard
 
-    private val walletPackages = setOf(
-        "com.google.android.apps.walletnfcrel",
-        "com.google.android.apps.nbu.paisa.user",
-        "com.samsung.android.spay",
-        "com.samsung.android.samsungpay.gear",
+    private val whatsappPackages = setOf(
+        "com.whatsapp",
+        "com.whatsapp.w4b",
     )
 
     private val smsPackages = setOf(
@@ -81,8 +79,10 @@ object BankNotificationParser {
     private val ignoredPackages = setOf(
         "android",
         "com.android.systemui",
-        "com.whatsapp",
-        "com.whatsapp.w4b",
+        "com.google.android.apps.walletnfcrel",
+        "com.google.android.apps.nbu.paisa.user",
+        "com.samsung.android.spay",
+        "com.samsung.android.samsungpay.gear",
         "org.telegram.messenger",
         "com.facebook.orca",
         "com.facebook.katana",
@@ -234,6 +234,47 @@ object BankNotificationParser {
         Regex("""(?i)\ba\s+favor\s+de\s+([A-Za-z0-9ÁÉÍÓÚÑáéíóúñ&'./\-\s]{2,42}?)(?:[.,;|•\n]|$)"""),
     )
 
+    private val whatsappFormalIndicators = listOf(
+        "tarjeta",
+        "cuenta",
+        "autorizacion",
+        "comercio",
+        "establecimiento",
+        "referencia",
+        "comprobante",
+        "operacion",
+        "compra aprobada",
+        "compra realizada",
+        "consumo aprobado",
+        "consumo realizado",
+        "cargo realizado",
+        "cargo aprobado",
+        "pago aprobado",
+        "pago realizado",
+        "transaccion aprobada",
+        "transaccion realizada",
+        "retiro realizado",
+        "deposito recibido",
+        "transferencia realizada",
+        "transferencia recibida",
+        "transferencia exitosa",
+        "notificacion de compra",
+        "notificacion de consumo",
+        "alerta de compra",
+        "aviso de compra",
+        "aviso de consumo",
+        "cobro realizado",
+        "cobro aprobado",
+        "movimiento en tu cuenta",
+        "movimiento en tu tarjeta",
+        "recibo de pago",
+        "banco",
+        "bank",
+        "alertas",
+    )
+
+    private val whatsappTitleCountSuffixRegex = Regex("""\s*\(\d+\s+(?:mensajes?|messages?)\)\s*$""", RegexOption.IGNORE_CASE)
+
     fun classifySource(packageName: String, ownPackageName: String = ""): DetectedNotificationSource? {
         val pkg = packageName.trim().lowercase(Locale.ROOT)
         if (pkg.isEmpty()) return null
@@ -241,7 +282,7 @@ object BankNotificationParser {
         if (pkg in ignoredPackages) return null
 
         return when {
-            pkg in walletPackages || pkg.contains("walletnfcrel") -> DetectedNotificationSource.GOOGLE_WALLET
+            pkg in whatsappPackages -> DetectedNotificationSource.WHATSAPP
             pkg in smsPackages || pkg.contains(".messaging") || pkg.endsWith(".mms") || pkg.contains(".sms") ->
                 DetectedNotificationSource.SMS
             pkg in emailPackages || pkg.contains(".mail") || pkg.contains(".email") ->
@@ -259,7 +300,7 @@ object BankNotificationParser {
         ownPackageName: String = "",
     ): ParsedDetectedTransaction? {
         val source = classifySource(packageName, ownPackageName) ?: return null
-        val cleanTitle = title.trim()
+        val cleanTitle = title.trim().replace(whatsappTitleCountSuffixRegex, "").trim()
         val body = (if (bigText.trim().length > text.trim().length) bigText else text).trim()
         val combined = listOf(cleanTitle, body).filter { it.isNotEmpty() }.joinToString(" · ")
         if (combined.length < 4) return null
@@ -272,19 +313,26 @@ object BankNotificationParser {
         val amount = extractAmount(combined) ?: return null
         if (amount <= 0.0 || amount > 10_000_000.0) return null
 
-        val isWallet = source == DetectedNotificationSource.GOOGLE_WALLET
         val hasIncomeKeyword = incomeKeywords.any { normalizedCombined.contains(it) }
         val hasExpenseKeyword = expenseKeywords.any { normalizedCombined.contains(it) }
         val hasTransferKeyword = transferOutKeywords.any { normalizedCombined.contains(it) }
 
-        if (!isWallet && !hasIncomeKeyword && !hasExpenseKeyword && !hasTransferKeyword) {
-            // For SMS, Email, and other apps, require clear financial transaction intent
+        if (!hasIncomeKeyword && !hasExpenseKeyword && !hasTransferKeyword) {
+            // Require clear financial transaction intent across WhatsApp, SMS, and Email
             return null
         }
 
-        // For Gmail/Email, avoid newsletters/receipts that only mention a price without bank/purchase intent
-        if (source == DetectedNotificationSource.EMAIL && !hasIncomeKeyword && !hasExpenseKeyword && !hasTransferKeyword) {
-            return null
+        val cardLastFour = extractLastFour(combined)
+        val bankHint = extractBankHint(combined, cleanTitle, source)
+
+        // For WhatsApp, prevent casual personal chats (e.g. "compra $5 de pan") from triggering false positives:
+        // require either a recognized bank/card sender, last-4 digits, or formal bank/charge terminology.
+        if (source == DetectedNotificationSource.WHATSAPP) {
+            val hasKnownBank = knownBanks.any { (_, keys) -> keys.any { normalizedCombined.contains(it) } }
+            val hasFormalIndicator = whatsappFormalIndicators.any { normalizedCombined.contains(it) }
+            if (!hasKnownBank && cardLastFour.isBlank() && !hasFormalIndicator) {
+                return null
+            }
         }
 
         val txType = when {
@@ -293,8 +341,6 @@ object BankNotificationParser {
             else -> TransactionType.EXPENSE
         }
 
-        val cardLastFour = extractLastFour(combined)
-        val bankHint = extractBankHint(combined, cleanTitle, source)
         val cardTypeHint = extractCardTypeHint(normalizedCombined)
         val merchantName = extractMerchantName(
             title = cleanTitle,
@@ -603,7 +649,11 @@ object BankNotificationParser {
                 !bankName.equals("Visa", ignoreCase = true) &&
                 !bankName.equals("Mastercard", ignoreCase = true) -> "$bankName, $cardType"
             bankName.isNotBlank() -> bankName
-            source == DetectedNotificationSource.SMS && title.isNotBlank() && title.length <= 28 && !title.any { it.isDigit() } ->
+            (source == DetectedNotificationSource.SMS || source == DetectedNotificationSource.WHATSAPP) &&
+                title.isNotBlank() &&
+                title.length <= 28 &&
+                !title.equals("WhatsApp", ignoreCase = true) &&
+                !title.any { it.isDigit() } ->
                 title
             cardType.isNotBlank() -> "Tarjeta de $cardType"
             else -> ""
@@ -629,16 +679,8 @@ object BankNotificationParser {
             }
         }
 
-        // 2. For Google Wallet, the notification title is very frequently the exact merchant name!
-        if (source == DetectedNotificationSource.GOOGLE_WALLET && title.isNotBlank()) {
-            val cleanedTitle = cleanMerchantCandidate(title, bankHint)
-            if (cleanedTitle.length >= 2 && !isGenericMerchant(cleanedTitle)) {
-                return cleanedTitle
-            }
-        }
-
-        // 3. Fallback: try title if it isn't just the bank name or "Notificación de compra"
-        if (title.isNotBlank()) {
+        // 2. Fallback: try title if it isn't just the bank name, WhatsApp, or "Notificación de compra"
+        if (title.isNotBlank() && source != DetectedNotificationSource.WHATSAPP) {
             val cleanedTitle = cleanMerchantCandidate(title, bankHint)
             if (cleanedTitle.length >= 2 && !isGenericMerchant(cleanedTitle)) {
                 return cleanedTitle
@@ -656,7 +698,7 @@ object BankNotificationParser {
         var s = raw
             .replace(amountWithCurrencyRegex, " ")
             .replace(lastFourRegex, " ")
-            .replace(Regex("""(?i)\b(compra|consumo|cargo|pago|aprobada|aprobado|notificaci[oó]n|aviso|alerta|realizada|realizado|sin contacto|con tarjeta|google wallet|wallet|gmail)\b"""), " ")
+            .replace(Regex("""(?i)\b(compra|consumo|cargo|pago|aprobada|aprobado|notificaci[oó]n|aviso|alerta|realizada|realizado|sin contacto|con tarjeta|whatsapp|gmail)\b"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim(' ', '-', '–', ':', '.', ',', ';', '·', '•', '|')
 
@@ -680,7 +722,7 @@ object BankNotificationParser {
             "alerta",
             "aviso",
             "banco",
-            "google wallet",
+            "whatsapp",
             "gmail",
             "mensajes",
             "tarjeta",

@@ -17,7 +17,7 @@ import com.example.util.FinanceFormatters
 
 data class AutoDetectPreferences(
     val enabled: Boolean = true,
-    val detectGoogleWallet: Boolean = true,
+    val detectWhatsApp: Boolean = true,
     val detectSms: Boolean = true,
     val detectEmail: Boolean = true,
     val notifyOnPending: Boolean = true,
@@ -25,9 +25,10 @@ data class AutoDetectPreferences(
     fun isSourceEnabled(source: DetectedNotificationSource): Boolean {
         if (!enabled) return false
         return when (source) {
-            DetectedNotificationSource.GOOGLE_WALLET -> detectGoogleWallet
+            DetectedNotificationSource.WHATSAPP -> detectWhatsApp
             DetectedNotificationSource.SMS -> detectSms
             DetectedNotificationSource.EMAIL -> detectEmail
+            DetectedNotificationSource.GOOGLE_WALLET,
             DetectedNotificationSource.BANK_APP -> false
         }
     }
@@ -41,7 +42,7 @@ object AutoDetectPreferencesManager {
 
     private const val PREFS_NAME = "finanr_autodetect_prefs"
     private const val KEY_ENABLED = "autodetect_enabled"
-    private const val KEY_WALLET = "autodetect_wallet"
+    private const val KEY_WHATSAPP = "autodetect_whatsapp"
     private const val KEY_SMS = "autodetect_sms"
     private const val KEY_EMAIL = "autodetect_email"
     private const val KEY_NOTIFY_PENDING = "autodetect_notify_pending"
@@ -50,7 +51,7 @@ object AutoDetectPreferencesManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return AutoDetectPreferences(
             enabled = prefs.getBoolean(KEY_ENABLED, true),
-            detectGoogleWallet = prefs.getBoolean(KEY_WALLET, true),
+            detectWhatsApp = prefs.getBoolean(KEY_WHATSAPP, true),
             detectSms = prefs.getBoolean(KEY_SMS, true),
             detectEmail = prefs.getBoolean(KEY_EMAIL, true),
             notifyOnPending = prefs.getBoolean(KEY_NOTIFY_PENDING, true),
@@ -60,7 +61,7 @@ object AutoDetectPreferencesManager {
     fun savePreferences(context: Context, updated: AutoDetectPreferences) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_ENABLED, updated.enabled)
-            .putBoolean(KEY_WALLET, updated.detectGoogleWallet)
+            .putBoolean(KEY_WHATSAPP, updated.detectWhatsApp)
             .putBoolean(KEY_SMS, updated.detectSms)
             .putBoolean(KEY_EMAIL, updated.detectEmail)
             .putBoolean(KEY_NOTIFY_PENDING, updated.notifyOnPending)
@@ -97,7 +98,7 @@ object AutoDetectPreferencesManager {
                     "Movimientos detectados por confirmar",
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
-                    description = "Avisa cuando se detectan compras o movimientos desde Google Wallet, SMS o correo pendientes de confirmar."
+                    description = "Avisa cuando se detectan compras o cobros desde WhatsApp, SMS o correo pendientes de confirmar."
                 }
                 manager.createNotificationChannel(channel)
             }

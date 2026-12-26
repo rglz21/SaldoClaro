@@ -223,7 +223,7 @@ fun PendingTransactionsSheet(
             }
 
             Text(
-                text = "Estos movimientos llegaron como notificación de Google Wallet o como avisos de tu banco (SMS o correo). Revisa cada uno para guardarlo o descártalo.",
+                text = "Estos movimientos llegaron como avisos de cobro o compra por WhatsApp, SMS o correo. Revisa cada uno para guardarlo o descártalo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -246,7 +246,7 @@ fun PendingTransactionsSheet(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "Autoriza a FinanR en \"Acceso a notificaciones\" de Android para detectar compras de Google Wallet, SMS y correos bancarios localmente. Si llegan los 3 avisos de una misma compra, se agrupan en uno solo y nunca se registran hasta que los confirmes.",
+                            text = "Autoriza a FinanR en \"Acceso a notificaciones\" de Android para detectar cobros bancarios en WhatsApp, SMS y correo localmente. Si llegan varios avisos de una misma compra, se agrupan en uno solo y nunca se registran hasta que los confirmes.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -301,12 +301,12 @@ fun PendingTransactionsSheet(
                         )
                         HorizontalDivider(color = financeColors.subtleBorder)
                         SourceToggleRow(
-                            title = "Google Wallet",
-                            subtitle = "Pagos sin contacto con tarjeta en Wallet",
-                            checked = prefs.detectGoogleWallet,
+                            title = "Notificaciones de WhatsApp",
+                            subtitle = "Cobros y alertas bancarias recibidas por WhatsApp",
+                            checked = prefs.detectWhatsApp,
                             enabled = prefs.enabled,
-                            onCheckedChange = { updatePrefs(prefs.copy(detectGoogleWallet = it)) },
-                            testTag = "autodetect_wallet_switch",
+                            onCheckedChange = { updatePrefs(prefs.copy(detectWhatsApp = it)) },
+                            testTag = "autodetect_whatsapp_switch",
                         )
                         SourceToggleRow(
                             title = "Notificaciones SMS",
@@ -376,7 +376,7 @@ fun PendingTransactionsSheet(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "No tienes transacciones pendientes por confirmar. Cuando llegue una notificación de compra desde Google Wallet, SMS o correo, aparecerá aquí para que la revises.",
+                            text = "No tienes transacciones pendientes por confirmar. Cuando llegue una notificación de cobro o compra desde WhatsApp, SMS o correo, aparecerá aquí para que la revises.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

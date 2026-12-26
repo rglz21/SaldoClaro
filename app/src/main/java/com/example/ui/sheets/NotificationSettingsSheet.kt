@@ -200,7 +200,7 @@ fun NotificationSettingsSheet(
                 }
             }
 
-            // Auto-Detection Card (Google Wallet, SMS, Email -> Por confirmar)
+            // Auto-Detection Card (WhatsApp, SMS, Email -> Por confirmar)
             val listenerEnabled = AutoDetectPreferencesManager.isNotificationListenerEnabled(context)
             Surface(
                 color = financeColors.elevatedSurface,
@@ -216,7 +216,7 @@ fun NotificationSettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Detección de compras (Wallet, SMS y Correo)",
+                        text = "Detección de cobros (WhatsApp, SMS y Correo)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
@@ -224,7 +224,7 @@ fun NotificationSettingsSheet(
                         text = if (listenerEnabled) {
                             "Acceso a notificaciones activo. Los avisos de una misma compra se unifican sin duplicarse y esperan tu confirmación."
                         } else {
-                            "Activa el acceso a notificaciones para capturar automáticamente avisos de Wallet, SMS y correo en \"Por confirmar\"."
+                            "Activa el acceso a notificaciones para capturar automáticamente avisos de cobro en WhatsApp, SMS y correo en \"Por confirmar\"."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

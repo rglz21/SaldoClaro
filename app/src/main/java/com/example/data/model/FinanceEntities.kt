@@ -148,7 +148,7 @@ data class PendingDetectedTransactionEntity(
     val cardLastFour: String = "",
     val matchedAccountId: Long? = null,
     val suggestedCategory: String = "",
-    val detectedSources: String = DetectedNotificationSource.GOOGLE_WALLET.name,
+    val detectedSources: String = DetectedNotificationSource.WHATSAPP.name,
     val rawTitle: String = "",
     val rawText: String = "",
     val sourcePackage: String = "",

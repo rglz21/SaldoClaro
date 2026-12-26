@@ -60,14 +60,24 @@ class BankNotificationListenerService : NotificationListenerService() {
 
         val effectiveBody = buildString {
             val primary = if (bigText.length >= text.length) bigText else text
-            if (primary.isNotBlank()) append(primary)
-            if (textLines.isNotEmpty()) {
-                val joinedLines = textLines.joinToString("\n")
-                if (!primary.contains(joinedLines, ignoreCase = true)) {
-                    if (isNotEmpty()) append("\n")
-                    append(joinedLines)
+            val isSummaryOnly = primary.isBlank() ||
+                Regex("""(?i)^\d+\s+(?:mensajes?|messages?)""").containsMatchIn(primary.trim())
+
+            if (classifiedSource == DetectedNotificationSource.WHATSAPP && textLines.isNotEmpty() && isSummaryOnly) {
+                append(textLines.last())
+            } else if (primary.isNotBlank()) {
+                append(primary)
+                if (classifiedSource != DetectedNotificationSource.WHATSAPP && textLines.isNotEmpty()) {
+                    val newestLine = textLines.last()
+                    if (!primary.contains(newestLine, ignoreCase = true)) {
+                        append("\n")
+                        append(newestLine)
+                    }
                 }
+            } else if (textLines.isNotEmpty()) {
+                append(textLines.last())
             }
+
             if (subText.isNotBlank() && !contains(subText, ignoreCase = true)) {
                 if (isNotEmpty()) append(" · ")
                 append(subText)

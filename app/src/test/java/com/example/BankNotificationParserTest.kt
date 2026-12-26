@@ -42,19 +42,31 @@ class BankNotificationParserTest {
     )
 
     @Test
-    fun parsesGoogleWalletSmsAndEmailNotificationsAccurately() {
-        val wallet = BankNotificationParser.parse(
-            packageName = "com.google.android.apps.walletnfcrel",
-            title = "LAVANDERIA BURBUJAS",
-            text = "$9.50 · Visa •••• 5678",
+    fun parsesWhatsAppSmsAndEmailNotificationsAccurately() {
+        val whatsapp = BankNotificationParser.parse(
+            packageName = "com.whatsapp",
+            title = "Banco Agrícola (2 mensajes)",
+            text = "Compra aprobada por $12.50 en SUPER SELECTOS con tarjeta de crédito terminada en 1234.",
             postedAtMillis = 1_700_000_000_000L,
         )
-        assertNotNull(wallet)
-        assertEquals(DetectedNotificationSource.GOOGLE_WALLET, wallet!!.source)
-        assertEquals(9.50, wallet.amount, 0.001)
-        assertEquals("LAVANDERIA BURBUJAS", wallet.merchantName)
-        assertEquals("5678", wallet.cardLastFour)
-        assertEquals(TransactionType.EXPENSE, wallet.transactionType)
+        assertNotNull(whatsapp)
+        assertEquals(DetectedNotificationSource.WHATSAPP, whatsapp!!.source)
+        assertEquals(12.50, whatsapp.amount, 0.001)
+        assertTrue(whatsapp.merchantName.contains("SUPER SELECTOS", ignoreCase = true))
+        assertEquals("1234", whatsapp.cardLastFour)
+        assertTrue(whatsapp.bankHint.contains("Banco Agrícola"))
+        assertEquals(TransactionType.EXPENSE, whatsapp.transactionType)
+
+        val whatsappBusiness = BankNotificationParser.parse(
+            packageName = "com.whatsapp.w4b",
+            title = "Banco Cuscatlán",
+            text = "Consumo realizado por $9.50 en LAVANDERIA BURBUJAS con tarjeta débito ****5678",
+            postedAtMillis = 1_700_000_002_000L,
+        )
+        assertNotNull(whatsappBusiness)
+        assertEquals(DetectedNotificationSource.WHATSAPP, whatsappBusiness!!.source)
+        assertEquals(9.50, whatsappBusiness.amount, 0.001)
+        assertEquals("5678", whatsappBusiness.cardLastFour)
 
         val sms = BankNotificationParser.parse(
             packageName = "com.google.android.apps.messaging",
@@ -83,33 +95,64 @@ class BankNotificationParserTest {
     }
 
     @Test
-    fun deduplicatesWalletSmsAndEmailForSamePurchaseIntoSingleEnrichedRecord() {
-        val t0 = 1_700_000_000_000L
-
-        // 1. Google Wallet arrives first (has merchant & amount, no bank name or card digits)
-        val wallet = BankNotificationParser.parse(
+    fun ignoresGoogleWalletDirectBankAppsAndCasualPersonalWhatsAppChats() {
+        val googleWallet = BankNotificationParser.parse(
             packageName = "com.google.android.apps.walletnfcrel",
             title = "LAVANDERIA BURBUJAS",
-            text = "Pagaste $9.50",
+            text = "Pagaste $9.50 · Visa •••• 5678",
+        )
+        assertNull(googleWallet)
+
+        val bankPush = BankNotificationParser.parse(
+            packageName = "com.bancoagricola.bancamovil",
+            title = "Banco Agrícola",
+            text = "Compra aprobada por $25.00 en SUPER SELECTOS con tarjeta ****1234",
+        )
+        assertNull(bankPush)
+
+        val personalChat1 = BankNotificationParser.parse(
+            packageName = "com.whatsapp",
+            title = "Juan Pérez",
+            text = "Hey compra $5 de pan porfa antes de venir",
+        )
+        assertNull(personalChat1)
+
+        val personalChat2 = BankNotificationParser.parse(
+            packageName = "com.whatsapp",
+            title = "Mamá",
+            text = "Ya pagaste los $15 del almuerzo?",
+        )
+        assertNull(personalChat2)
+    }
+
+    @Test
+    fun deduplicatesWhatsAppSmsAndEmailForSamePurchaseIntoSingleEnrichedRecord() {
+        val t0 = 1_700_000_000_000L
+
+        // 1. WhatsApp alert arrives first (has merchant & amount & formal wording, no card digits yet)
+        val whatsapp = BankNotificationParser.parse(
+            packageName = "com.whatsapp",
+            title = "Alertas",
+            text = "Compra aprobada por $9.50 en LAVANDERIA BURBUJAS",
             postedAtMillis = t0,
         )!!
-        val d1 = BankNotificationParser.evaluateDeduplication(wallet, emptyList(), sampleAccounts, sampleCategories)
+        val d1 = BankNotificationParser.evaluateDeduplication(whatsapp, emptyList(), sampleAccounts, sampleCategories)
         assertTrue(d1 is DeduplicationDecision.InsertNew)
 
         val savedPending = PendingDetectedTransactionEntity(
             id = 10L,
-            merchantName = wallet.merchantName,
-            amount = wallet.amount,
-            transactionType = wallet.transactionType.name,
-            bankHint = wallet.bankHint,
-            cardLastFour = wallet.cardLastFour,
+            merchantName = whatsapp.merchantName,
+            amount = whatsapp.amount,
+            transactionType = whatsapp.transactionType.name,
+            bankHint = whatsapp.bankHint,
+            cardLastFour = whatsapp.cardLastFour,
             matchedAccountId = null,
             suggestedCategory = "Hogar y Servicios",
-            detectedSources = DetectedNotificationSource.toCsv(listOf(wallet.source)),
-            rawTitle = wallet.rawTitle,
-            rawText = wallet.rawText,
-            sourcePackage = wallet.sourcePackage,
-            detectedAtMillis = wallet.detectedAtMillis,
+            detectedSources = DetectedNotificationSource.toCsv(listOf(whatsapp.source)),
+            rawTitle = whatsapp.rawTitle,
+            rawText = whatsapp.rawText,
+            sourcePackage = whatsapp.sourcePackage,
+            detectedAtMillis = whatsapp.detectedAtMillis,
             status = PendingDetectionStatus.PENDING.name,
         )
 
@@ -126,7 +169,7 @@ class BankNotificationParserTest {
         assertEquals("5678", mergedAfterSms.cardLastFour)
         assertEquals(1L, mergedAfterSms.matchedAccountId)
         assertEquals(
-            listOf(DetectedNotificationSource.GOOGLE_WALLET, DetectedNotificationSource.SMS),
+            listOf(DetectedNotificationSource.WHATSAPP, DetectedNotificationSource.SMS),
             mergedAfterSms.parsedSources,
         )
 
@@ -142,7 +185,7 @@ class BankNotificationParserTest {
         val mergedAfterEmail = (d3 as DeduplicationDecision.MergeIntoExisting).mergedEntity
         assertEquals(
             listOf(
-                DetectedNotificationSource.GOOGLE_WALLET,
+                DetectedNotificationSource.WHATSAPP,
                 DetectedNotificationSource.SMS,
                 DetectedNotificationSource.EMAIL,
             ),
@@ -160,7 +203,7 @@ class BankNotificationParserTest {
             transactionType = TransactionType.EXPENSE.name,
             bankHint = "Banco Agrícola, crédito",
             cardLastFour = "1234",
-            detectedSources = DetectedNotificationSource.GOOGLE_WALLET.name,
+            detectedSources = DetectedNotificationSource.WHATSAPP.name,
             detectedAtMillis = t0,
             status = PendingDetectionStatus.CONFIRMED.name,
         )
@@ -190,7 +233,7 @@ class BankNotificationParserTest {
             amount = 15.00,
             transactionType = TransactionType.EXPENSE.name,
             cardLastFour = "1234",
-            detectedSources = DetectedNotificationSource.GOOGLE_WALLET.name,
+            detectedSources = DetectedNotificationSource.WHATSAPP.name,
             detectedAtMillis = t0,
             status = PendingDetectionStatus.PENDING.name,
         )
@@ -221,7 +264,7 @@ class BankNotificationParserTest {
         assertNull(otp)
 
         val declined = BankNotificationParser.parse(
-            packageName = "com.google.android.apps.messaging",
+            packageName = "com.whatsapp",
             title = "Banco Cuscatlán",
             text = "Compra rechazada por $40.00 en TIENDA X por saldo insuficiente.",
         )
@@ -238,26 +281,16 @@ class BankNotificationParserTest {
     }
 
     @Test
-    fun ignoresDirectBankAppNotificationsAndOnlyCapturesWalletSmsEmail() {
-        val bankPush = BankNotificationParser.parse(
-            packageName = "com.bancoagricola.bancamovil",
-            title = "Banco Agrícola",
-            text = "Compra aprobada por $25.00 en SUPER SELECTOS con tarjeta ****1234",
-        )
-        assertNull(bankPush)
-    }
-
-    @Test
     fun deduplicatesCrossSourceEvenWhenEmailAbbreviatesMerchantName() {
         val t0 = 1_700_000_000_000L
-        val walletSaved = PendingDetectedTransactionEntity(
+        val whatsappSaved = PendingDetectedTransactionEntity(
             id = 40L,
             merchantName = "Starbucks",
             amount = 5.25,
             transactionType = TransactionType.EXPENSE.name,
-            bankHint = "Visa",
+            bankHint = "Banco Cuscatlán",
             cardLastFour = "",
-            detectedSources = DetectedNotificationSource.GOOGLE_WALLET.name,
+            detectedSources = DetectedNotificationSource.WHATSAPP.name,
             detectedAtMillis = t0,
             status = PendingDetectionStatus.PENDING.name,
         )
@@ -271,14 +304,14 @@ class BankNotificationParserTest {
 
         val decision = BankNotificationParser.evaluateDeduplication(
             incoming = email,
-            recentItems = listOf(walletSaved),
+            recentItems = listOf(whatsappSaved),
             accounts = sampleAccounts,
             categories = sampleCategories,
         )
         assertTrue(decision is DeduplicationDecision.MergeIntoExisting)
         val merged = (decision as DeduplicationDecision.MergeIntoExisting).mergedEntity
         assertEquals(
-            listOf(DetectedNotificationSource.GOOGLE_WALLET, DetectedNotificationSource.EMAIL),
+            listOf(DetectedNotificationSource.WHATSAPP, DetectedNotificationSource.EMAIL),
             merged.parsedSources,
         )
     }
