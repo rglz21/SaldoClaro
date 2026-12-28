@@ -4,6 +4,7 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.CategoryEntity
 import com.example.data.model.DetectedNotificationSource
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.PendingDetectionStatus
 import com.example.data.model.TransactionType
@@ -314,5 +315,43 @@ class BankNotificationParserTest {
             listOf(DetectedNotificationSource.WHATSAPP, DetectedNotificationSource.EMAIL),
             merged.parsedSources,
         )
+    }
+
+    @Test
+    fun learnedMerchantRuleMatchesExactAndFuzzyMerchantsAndSkipsGenericLabels() {
+        assertNull(BankNotificationParser.normalizeMerchantRuleKey("Compra detectada"))
+        assertNull(BankNotificationParser.normalizeMerchantRuleKey("Compra · Banco Agrícola"))
+        assertEquals("super selectos", BankNotificationParser.normalizeMerchantRuleKey("SUPER SELECTOS"))
+
+        val rules = listOf(
+            MerchantRuleEntity(
+                normalizedKey = "super selectos",
+                displayMerchant = "SUPER SELECTOS",
+                preferredTitle = "Supermercado Selectos",
+                accountId = 2L,
+                categoryName = "Supermercado",
+                useCount = 4,
+            ),
+            MerchantRuleEntity(
+                normalizedKey = "lavanderia burbujas",
+                displayMerchant = "LAVANDERIA BURBUJAS",
+                preferredTitle = "Lavandería",
+                accountId = 1L,
+                categoryName = "Hogar y Servicios",
+                useCount = 2,
+            ),
+        )
+
+        val exactMatch = BankNotificationParser.findMatchingMerchantRule("SUPER SELECTOS", rules)
+        assertNotNull(exactMatch)
+        assertEquals("Supermercado Selectos", exactMatch!!.preferredTitle)
+        assertEquals(2L, exactMatch.accountId)
+
+        val fuzzyMatch = BankNotificationParser.findMatchingMerchantRule("SUPER SELECTOS MERLIOT SV", rules)
+        assertNotNull(fuzzyMatch)
+        assertEquals("Supermercado", fuzzyMatch!!.categoryName)
+
+        val unrelated = BankNotificationParser.findMatchingMerchantRule("FARMACIA SAN NICOLAS", rules)
+        assertNull(unrelated)
     }
 }

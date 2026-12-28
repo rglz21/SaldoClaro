@@ -9,6 +9,7 @@ import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.PendingDetectionStatus
 import com.example.util.BankNotificationParser
 import com.example.util.DeduplicationDecision
+import com.example.widget.FinanRWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,6 +103,7 @@ class BankNotificationListenerService : NotificationListenerService() {
                     val recentItems = dao.getRecentDetectedTransactionsSince(windowStart)
                     val accounts = dao.getAllAccountsOnce()
                     val categories = dao.getAllCategoriesOnce()
+                    val merchantRules = dao.getAllMerchantRulesOnce()
 
                     when (
                         val decision = BankNotificationParser.evaluateDeduplication(
@@ -109,22 +111,31 @@ class BankNotificationListenerService : NotificationListenerService() {
                             recentItems = recentItems,
                             accounts = accounts,
                             categories = categories,
+                            merchantRules = merchantRules,
                         )
                     ) {
                         is DeduplicationDecision.InsertNew -> {
+                            val learnedRule = BankNotificationParser.findMatchingMerchantRule(
+                                merchantName = parsed.merchantName,
+                                rules = merchantRules,
+                            )
+                            val ruleAccountId = learnedRule?.accountId?.takeIf { id -> accounts.any { it.id == id } }
                             val matchedAccId = BankNotificationParser.matchAccountId(
                                 accounts = accounts,
                                 cardLastFour = parsed.cardLastFour,
                                 bankHint = parsed.bankHint,
                                 cardTypeHint = parsed.cardTypeHint,
-                            )
-                            val suggestedCat = BankNotificationParser.suggestCategoryName(
-                                merchantName = parsed.merchantName,
-                                transactionType = parsed.transactionType,
-                                categories = categories,
-                            )
+                            ) ?: ruleAccountId
+                            val suggestedCat = learnedRule?.categoryName?.takeIf { it.isNotBlank() }
+                                ?: BankNotificationParser.suggestCategoryName(
+                                    merchantName = parsed.merchantName,
+                                    transactionType = parsed.transactionType,
+                                    categories = categories,
+                                )
+                            val resolvedTitle = learnedRule?.preferredTitle?.takeIf { it.isNotBlank() }
+                                ?: parsed.merchantName
                             val entity = PendingDetectedTransactionEntity(
-                                merchantName = parsed.merchantName,
+                                merchantName = resolvedTitle,
                                 amount = parsed.amount,
                                 transactionType = parsed.transactionType.name,
                                 bankHint = parsed.bankHint,
@@ -151,10 +162,11 @@ class BankNotificationListenerService : NotificationListenerService() {
                                 latestMerchant = entity.merchantName,
                                 latestAmount = entity.amount,
                             )
+                            FinanRWidgetProvider.requestUpdate(applicationContext)
                         }
 
                         is DeduplicationDecision.MergeIntoExisting -> {
-                            // Consolidate Wallet + SMS + Email into the single existing pending record
+                            // Consolidate WhatsApp + SMS + Email into the single existing pending record
                             dao.updatePendingDetectedTransaction(decision.mergedEntity)
                         }
 

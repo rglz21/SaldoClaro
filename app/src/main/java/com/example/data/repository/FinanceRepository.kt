@@ -11,6 +11,7 @@ import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.GoalContributionFundingMode
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.PendingDetectionStatus
 import com.example.data.model.SavingsGoalEntity
@@ -18,6 +19,7 @@ import com.example.data.model.ScheduledPaymentEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.notifications.PaymentNotificationManager
+import com.example.util.BankNotificationParser
 import com.example.util.DateMath
 import com.example.util.PlannedContributionDraft
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +37,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
     val goalContributions: Flow<List<GoalContributionEntity>> = dao.observeGoalContributions()
     val pendingDetectedTransactions: Flow<List<PendingDetectedTransactionEntity>> =
         dao.observePendingDetectedTransactions()
+    val merchantRules: Flow<List<MerchantRuleEntity>> = dao.observeMerchantRules()
 
     suspend fun ensureSeeded(context: Context) {
         InitialDataSeeder.seedIfNeeded(context, database)
@@ -1084,6 +1087,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
         note: String,
     ) {
         database.withTransaction {
+            val pending = dao.getPendingDetectedTransactionById(pendingId)
             recordIncomeOrExpense(
                 title = title,
                 amount = amount,
@@ -1098,6 +1102,15 @@ class FinanceRepository(private val database: FinanceDatabase) {
                 status = PendingDetectionStatus.CONFIRMED.name,
                 linkedTxId = null,
             )
+            if (pending != null) {
+                learnMerchantRuleInternal(
+                    rawMerchant = pending.merchantName,
+                    preferredTitle = title,
+                    accountId = accountId,
+                    categoryName = categoryName,
+                    transactionType = type,
+                )
+            }
         }
     }
 
@@ -1138,6 +1151,7 @@ class FinanceRepository(private val database: FinanceDatabase) {
         note: String,
     ) {
         database.withTransaction {
+            val pending = dao.getPendingDetectedTransactionById(pendingId)
             recordInstallmentPurchase(
                 creditCardId = creditCardId,
                 description = description,
@@ -1152,7 +1166,49 @@ class FinanceRepository(private val database: FinanceDatabase) {
                 status = PendingDetectionStatus.CONFIRMED.name,
                 linkedTxId = null,
             )
+            if (pending != null) {
+                learnMerchantRuleInternal(
+                    rawMerchant = pending.merchantName,
+                    preferredTitle = description,
+                    accountId = creditCardId,
+                    categoryName = categoryName,
+                    transactionType = TransactionType.EXPENSE,
+                )
+            }
         }
+    }
+
+    private suspend fun learnMerchantRuleInternal(
+        rawMerchant: String,
+        preferredTitle: String,
+        accountId: Long,
+        categoryName: String,
+        transactionType: TransactionType,
+    ) {
+        val key = BankNotificationParser.normalizeMerchantRuleKey(rawMerchant) ?: return
+        val cleanTitle = preferredTitle.trim().ifBlank { rawMerchant.trim() }
+        val cleanCategory = categoryName.trim().ifBlank { return }
+        val existing = dao.getMerchantRuleByKey(key)
+        dao.upsertMerchantRule(
+            MerchantRuleEntity(
+                normalizedKey = key,
+                displayMerchant = existing?.displayMerchant?.ifBlank { rawMerchant.trim() } ?: rawMerchant.trim(),
+                preferredTitle = cleanTitle,
+                accountId = accountId,
+                categoryName = cleanCategory,
+                transactionType = transactionType.name,
+                useCount = (existing?.useCount ?: 0) + 1,
+                updatedAtMillis = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    suspend fun deleteMerchantRule(normalizedKey: String) {
+        dao.deleteMerchantRuleByKey(normalizedKey)
+    }
+
+    suspend fun deleteAllMerchantRules() {
+        dao.deleteAllMerchantRules()
     }
 
     suspend fun dismissPendingDetectedTransaction(pendingId: Long) {

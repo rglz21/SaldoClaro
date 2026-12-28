@@ -27,7 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Settings
@@ -38,6 +40,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -63,6 +66,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.model.AccountEntity
 import com.example.data.model.DetectedNotificationSource
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.TransactionType
 import com.example.notifications.AutoDetectPreferences
@@ -80,11 +84,14 @@ import com.example.util.FinanceFormatters
 fun PendingTransactionsSheet(
     pendingItems: List<PendingDetectedTransactionEntity>,
     accounts: List<AccountEntity>,
+    merchantRules: List<MerchantRuleEntity> = emptyList(),
     hideBalances: Boolean,
     onDismiss: () -> Unit,
     onReviewItem: (PendingDetectedTransactionEntity) -> Unit,
     onDismissItem: (PendingDetectedTransactionEntity) -> Unit,
     onDismissAll: () -> Unit,
+    onDeleteMerchantRule: (String) -> Unit = {},
+    onClearMerchantRules: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -345,6 +352,108 @@ fun PendingTransactionsSheet(
                                 text = if (isListenerEnabled) "Gestionar permiso en Android" else "Activar permiso en Android",
                             )
                         }
+
+                        HorizontalDivider(color = financeColors.subtleBorder)
+
+                        // Learned Merchant Rules Section
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Reglas aprendidas (${merchantRules.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            if (merchantRules.size > 1) {
+                                OutlinedButton(
+                                    onClick = onClearMerchantRules,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("pending_clear_rules_button"),
+                                ) {
+                                    Text(
+                                        text = "Borrar todas",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+
+                        if (merchantRules.isEmpty()) {
+                            Text(
+                                text = "Cuando confirmes un comercio, FinanR recordará su nombre, cuenta y categoría automáticamente para futuras compras.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                merchantRules.take(12).forEach { rule ->
+                                    val accName = accountById[rule.accountId]?.name ?: "Cuenta"
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, financeColors.subtleBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("merchant_rule_row_${rule.normalizedKey}"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                                            ) {
+                                                Text(
+                                                    text = rule.preferredTitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = "$accName · ${rule.categoryName} · ${rule.useCount}x",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onDeleteMerchantRule(rule.normalizedKey) },
+                                                modifier = Modifier.testTag("delete_rule_${rule.normalizedKey}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Eliminar regla ${rule.preferredTitle}",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -386,9 +495,13 @@ fun PendingTransactionsSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     pendingItems.forEach { item ->
                         val matchedAccount = item.matchedAccountId?.let { accountById[it] }
+                        val hasLearnedRule = remember(item.merchantName, merchantRules) {
+                            BankNotificationParser.findMatchingMerchantRule(item.merchantName, merchantRules) != null
+                        }
                         PendingTransactionCard(
                             item = item,
                             matchedAccount = matchedAccount,
+                            hasLearnedRule = hasLearnedRule,
                             hideBalances = hideBalances,
                             onDismissItem = { onDismissItem(item) },
                             onReviewItem = { onReviewItem(item) },
@@ -432,6 +545,7 @@ fun PendingTransactionsSheet(
 private fun PendingTransactionCard(
     item: PendingDetectedTransactionEntity,
     matchedAccount: AccountEntity?,
+    hasLearnedRule: Boolean,
     hideBalances: Boolean,
     onDismissItem: () -> Unit,
     onReviewItem: () -> Unit,
@@ -523,6 +637,13 @@ private fun PendingTransactionCard(
                 if (sources.size > 1) {
                     PillBadge(
                         text = "${sources.size} avisos unidos",
+                        containerColor = financeColors.raisedSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (hasLearnedRule) {
+                    PillBadge(
+                        text = "Regla aprendida",
                         containerColor = financeColors.raisedSurface,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     )

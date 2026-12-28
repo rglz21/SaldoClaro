@@ -4,8 +4,10 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -120,6 +122,8 @@ import com.example.ui.components.PendingBellActionButton
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.SaldoClaroTheme
 import com.example.ui.viewmodel.FinanceViewModel
+import com.example.util.MonthlyPdfReportGenerator
+import com.example.widget.FinanRWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,6 +161,7 @@ private data class MovementSheetRequest(
     val initialDateMillis: Long? = null,
     val editing: TransactionEntity? = null,
     val confirmingPending: PendingDetectedTransactionEntity? = null,
+    val autoOpenScanOnStart: Boolean = false,
 )
 
 private data class AccountSheetRequest(
@@ -184,6 +189,21 @@ private data class GoalSheetRequest(
 
 class MainActivity : ComponentActivity() {
     private var openPendingSignal = mutableStateOf(false)
+    private var widgetAddExpenseSignal = mutableStateOf(false)
+    private var widgetScanReceiptSignal = mutableStateOf(false)
+
+    private fun consumeIntentExtras(incoming: Intent?) {
+        if (incoming == null) return
+        if (incoming.getBooleanExtra(AutoDetectPreferencesManager.EXTRA_OPEN_PENDING, false)) {
+            openPendingSignal.value = true
+        }
+        if (incoming.getBooleanExtra(FinanRWidgetProvider.EXTRA_WIDGET_OPEN_ADD_EXPENSE, false)) {
+            widgetAddExpenseSignal.value = true
+        }
+        if (incoming.getBooleanExtra(FinanRWidgetProvider.EXTRA_WIDGET_OPEN_SCAN_RECEIPT, false)) {
+            widgetScanReceiptSignal.value = true
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -192,15 +212,17 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         val openCalendar = intent?.getBooleanExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, false) == true
-        if (intent?.getBooleanExtra(AutoDetectPreferencesManager.EXTRA_OPEN_PENDING, false) == true) {
-            openPendingSignal.value = true
-        }
+        consumeIntentExtras(intent)
         setContent {
             SaldoClaroTheme(darkTheme = true) {
                 SaldoClaroApp(
                     openCalendarOnStart = openCalendar,
                     openPendingSignal = openPendingSignal.value,
                     onConsumeOpenPendingSignal = { openPendingSignal.value = false },
+                    widgetAddExpenseSignal = widgetAddExpenseSignal.value,
+                    onConsumeWidgetAddExpenseSignal = { widgetAddExpenseSignal.value = false },
+                    widgetScanReceiptSignal = widgetScanReceiptSignal.value,
+                    onConsumeWidgetScanReceiptSignal = { widgetScanReceiptSignal.value = false },
                 )
             }
         }
@@ -209,9 +231,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(AutoDetectPreferencesManager.EXTRA_OPEN_PENDING, false)) {
-            openPendingSignal.value = true
-        }
+        consumeIntentExtras(intent)
     }
 }
 
@@ -221,6 +241,10 @@ fun SaldoClaroApp(
     openCalendarOnStart: Boolean = false,
     openPendingSignal: Boolean = false,
     onConsumeOpenPendingSignal: () -> Unit = {},
+    widgetAddExpenseSignal: Boolean = false,
+    onConsumeWidgetAddExpenseSignal: () -> Unit = {},
+    widgetScanReceiptSignal: Boolean = false,
+    onConsumeWidgetScanReceiptSignal: () -> Unit = {},
     viewModel: FinanceViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -242,10 +266,42 @@ fun SaldoClaroApp(
     var showBackupSheet by remember { mutableStateOf(false) }
     var showPendingConfirmationsSheet by remember { mutableStateOf(false) }
 
+    var pendingAnalyticsPdfTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val analyticsPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        val target = pendingAnalyticsPdfTarget
+        pendingAnalyticsPdfTarget = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        appScope.launch {
+            viewModel.exportMonthlyPdfToUri(uri, target.first, target.second)
+                .onFailure { err ->
+                    snackbarHostState.showSnackbar(err.message ?: "No se pudo guardar el PDF mensual")
+                }
+        }
+    }
+
     LaunchedEffect(openPendingSignal) {
         if (openPendingSignal) {
             showPendingConfirmationsSheet = true
             onConsumeOpenPendingSignal()
+        }
+    }
+
+    LaunchedEffect(widgetAddExpenseSignal) {
+        if (widgetAddExpenseSignal) {
+            movementSheet = MovementSheetRequest(mode = MovementSheetMode.EXPENSE)
+            onConsumeWidgetAddExpenseSignal()
+        }
+    }
+
+    LaunchedEffect(widgetScanReceiptSignal) {
+        if (widgetScanReceiptSignal) {
+            movementSheet = MovementSheetRequest(
+                mode = MovementSheetMode.EXPENSE,
+                autoOpenScanOnStart = true,
+            )
+            onConsumeWidgetScanReceiptSignal()
         }
     }
 
@@ -717,6 +773,12 @@ fun SaldoClaroApp(
                                 onOpenAddBudget = { cat -> budgetSheet = BudgetSheetRequest(preselectedCategory = cat) },
                                 onRemoveBudget = { cat -> viewModel.updateCategoryBudget(cat, 0.0) },
                                 onOpenBackup = { showBackupSheet = true },
+                                onExportMonthPdf = { year, month ->
+                                    pendingAnalyticsPdfTarget = year to month
+                                    analyticsPdfLauncher.launch(
+                                        MonthlyPdfReportGenerator.suggestedPdfFileName(year, month)
+                                    )
+                                },
                             )
                         }
                         composable(ROUTE_GOALS) {
@@ -895,6 +957,8 @@ fun SaldoClaroApp(
             initialNote = pendingNote,
             sheetTitleOverride = if (pending != null) "Confirmar movimiento" else null,
             confirmButtonLabel = if (pending != null) "Confirmar" else null,
+            merchantRules = state.merchantRules,
+            autoOpenScanOnStart = req.autoOpenScanOnStart,
             hideBalances = state.hideBalances,
             onDismiss = { movementSheet = null },
             onCreateAccountFirst = { suggestedType ->
@@ -1038,6 +1102,7 @@ fun SaldoClaroApp(
         PendingTransactionsSheet(
             pendingItems = state.pendingDetectedTransactions,
             accounts = state.accounts,
+            merchantRules = state.merchantRules,
             hideBalances = state.hideBalances,
             onDismiss = { showPendingConfirmationsSheet = false },
             onReviewItem = { pending ->
@@ -1059,6 +1124,8 @@ fun SaldoClaroApp(
             onDismissAll = {
                 viewModel.dismissAllPendingDetectedTransactions()
             },
+            onDeleteMerchantRule = viewModel::deleteMerchantRule,
+            onClearMerchantRules = viewModel::clearAllMerchantRules,
         )
     }
 
@@ -1143,6 +1210,8 @@ fun SaldoClaroApp(
             state = state,
             onExportBackupToUri = viewModel::exportBackupToUri,
             onExportCsvToUri = viewModel::exportCsvToUri,
+            onExportMonthlyPdfToUri = viewModel::exportMonthlyPdfToUri,
+            onGenerateMonthlyPdfFile = viewModel::generateMonthlyPdfCacheFile,
             onInspectBackupFromUri = viewModel::inspectBackupFromUri,
             onConfirmRestoreBackup = viewModel::restoreBackup,
             onDismiss = { showBackupSheet = false },

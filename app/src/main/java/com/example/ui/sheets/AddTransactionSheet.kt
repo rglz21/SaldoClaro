@@ -72,6 +72,7 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.CategoryEntity
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.ui.components.AccountPickerField
@@ -129,6 +130,8 @@ fun AddTransactionSheet(
     initialNote: String? = null,
     sheetTitleOverride: String? = null,
     confirmButtonLabel: String? = null,
+    merchantRules: List<MerchantRuleEntity> = emptyList(),
+    autoOpenScanOnStart: Boolean = false,
     hideBalances: Boolean = false,
     onDismiss: () -> Unit,
     onCreateAccountFirst: (AccountType) -> Unit,
@@ -307,7 +310,7 @@ fun AddTransactionSheet(
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var showScanSourceDialog by remember { mutableStateOf(false) }
+    var showScanSourceDialog by remember(autoOpenScanOnStart) { mutableStateOf(autoOpenScanOnStart) }
     var isScanningReceipt by remember { mutableStateOf(false) }
     var scanFeedbackMessage by remember { mutableStateOf<String?>(null) }
     var scanFeedbackIsError by remember { mutableStateOf(false) }
@@ -335,14 +338,22 @@ fun AddTransactionSheet(
                     showCalculator = false
                 }
                 if (detectedReason != null) {
-                    title = detectedReason
+                    val learnedRule = BankNotificationParser.findMatchingMerchantRule(
+                        merchantName = detectedReason,
+                        rules = merchantRules,
+                    )
+                    title = learnedRule?.preferredTitle?.takeIf { it.isNotBlank() } ?: detectedReason
+                    if (learnedRule != null && accounts.any { it.id == learnedRule.accountId }) {
+                        selectedAccountId = learnedRule.accountId
+                    }
                     if (mode != MovementSheetMode.TRANSFER && filteredCategories.isNotEmpty()) {
                         val txType = if (mode == MovementSheetMode.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
-                        val suggestedCatName = BankNotificationParser.suggestCategoryName(
-                            merchantName = detectedReason,
-                            transactionType = txType,
-                            categories = filteredCategories,
-                        )
+                        val suggestedCatName = learnedRule?.categoryName?.takeIf { it.isNotBlank() }
+                            ?: BankNotificationParser.suggestCategoryName(
+                                merchantName = detectedReason,
+                                transactionType = txType,
+                                categories = filteredCategories,
+                            )
                         filteredCategories.firstOrNull { it.name.equals(suggestedCatName, ignoreCase = true) }
                             ?.let { selectedCategory = it }
                     }

@@ -4,6 +4,7 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.CategoryEntity
 import com.example.data.model.DetectedNotificationSource
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.PendingDetectionStatus
 import com.example.data.model.TransactionType
@@ -380,6 +381,7 @@ object BankNotificationParser {
         recentItems: List<PendingDetectedTransactionEntity>,
         accounts: List<AccountEntity> = emptyList(),
         categories: List<CategoryEntity> = emptyList(),
+        merchantRules: List<MerchantRuleEntity> = emptyList(),
     ): DeduplicationDecision {
         val candidates = recentItems.filter { existing ->
             val timeDiff = abs(existing.detectedAtMillis - incoming.detectedAtMillis)
@@ -404,18 +406,25 @@ object BankNotificationParser {
         val mergedMerchant = chooseBetterMerchant(matched.merchantName, incoming.merchantName)
         val mergedLastFour = matched.cardLastFour.ifBlank { incoming.cardLastFour }
         val mergedBankHint = chooseBetterBankHint(matched.bankHint, incoming.bankHint, incoming.cardTypeHint)
-        val mergedAccountId = matched.matchedAccountId ?: matchAccountId(
-            accounts = accounts,
-            cardLastFour = mergedLastFour,
-            bankHint = mergedBankHint,
-            cardTypeHint = incoming.cardTypeHint,
-        )
-        val mergedCategory = matched.suggestedCategory.ifBlank {
-            suggestCategoryName(mergedMerchant, incoming.transactionType, categories)
-        }
+        val matchedRule = findMatchingMerchantRule(mergedMerchant, merchantRules)
+            ?: findMatchingMerchantRule(incoming.merchantName, merchantRules)
+        val ruleAccountId = matchedRule?.accountId?.takeIf { id -> accounts.any { it.id == id } }
+        val mergedAccountId = matched.matchedAccountId
+            ?: matchAccountId(
+                accounts = accounts,
+                cardLastFour = mergedLastFour,
+                bankHint = mergedBankHint,
+                cardTypeHint = incoming.cardTypeHint,
+            )
+            ?: ruleAccountId
+        val mergedCategory = matchedRule?.categoryName?.takeIf { it.isNotBlank() }
+            ?: matched.suggestedCategory.ifBlank {
+                suggestCategoryName(mergedMerchant, incoming.transactionType, categories)
+            }
+        val finalTitle = matchedRule?.preferredTitle?.takeIf { it.isNotBlank() } ?: mergedMerchant
 
         val enriched = matched.copy(
-            merchantName = mergedMerchant,
+            merchantName = finalTitle,
             bankHint = mergedBankHint,
             cardLastFour = mergedLastFour,
             matchedAccountId = mergedAccountId,
@@ -424,6 +433,48 @@ object BankNotificationParser {
             rawText = if (incoming.rawText.length > matched.rawText.length) incoming.rawText else matched.rawText,
         )
         return DeduplicationDecision.MergeIntoExisting(enriched)
+    }
+
+    /**
+     * Builds a stable normalized lookup key for a merchant name, returning null for
+     * generic fallback labels like "Compra detectada" so we never learn noisy rules.
+     */
+    fun normalizeMerchantRuleKey(merchantName: String): String? {
+        val trimmed = merchantName.trim()
+        if (trimmed.length < 3 || isGenericMerchant(trimmed)) return null
+        val normalized = normalizeText(trimmed)
+        if (normalized.length < 3) return null
+        return normalized
+    }
+
+    /**
+     * Finds the best user-learned rule matching [merchantName] (exact normalized key first,
+     * then high-confidence merchant similarity >= 0.70, preferring more frequently used rules).
+     */
+    fun findMatchingMerchantRule(
+        merchantName: String,
+        rules: List<MerchantRuleEntity>,
+    ): MerchantRuleEntity? {
+        if (rules.isEmpty()) return null
+        val key = normalizeMerchantRuleKey(merchantName) ?: return null
+        val exact = rules.firstOrNull { it.normalizedKey == key }
+        if (exact != null) return exact
+
+        return rules
+            .map { rule ->
+                val simKey = merchantSimilarity(key, rule.normalizedKey)
+                val simDisplay = merchantSimilarity(merchantName, rule.displayMerchant)
+                val simTitle = merchantSimilarity(merchantName, rule.preferredTitle)
+                rule to maxOf(simKey, simDisplay, simTitle)
+            }
+            .filter { (_, score) -> score >= 0.70 }
+            .sortedWith(
+                compareByDescending<Pair<MerchantRuleEntity, Double>> { it.second }
+                    .thenByDescending { it.first.useCount }
+                    .thenByDescending { it.first.updatedAtMillis }
+            )
+            .firstOrNull()
+            ?.first
     }
 
     private fun isSamePurchase(
@@ -711,13 +762,22 @@ object BankNotificationParser {
     }
 
     private fun isGenericMerchant(name: String): Boolean {
+        val rawLower = name.trim().lowercase(Locale.ROOT)
+        if (rawLower.startsWith("compra ·") ||
+            rawLower.startsWith("ingreso ·") ||
+            rawLower.startsWith("transferencia ·")
+        ) {
+            return true
+        }
         val norm = normalizeText(name)
         if (norm.length < 3) return true
-        val genericPrefixes = listOf(
+        val genericExact = setOf(
             "compra detectada",
-            "compra ",
+            "compra",
             "ingreso detectado",
+            "ingreso",
             "transferencia detectada",
+            "transferencia",
             "notificacion",
             "alerta",
             "aviso",
@@ -727,7 +787,12 @@ object BankNotificationParser {
             "mensajes",
             "tarjeta",
         )
-        return genericPrefixes.any { norm == it.trim() || norm.startsWith("compra ·") || norm.startsWith("ingreso ·") }
+        return norm in genericExact ||
+            norm.startsWith("compra banco") ||
+            norm.startsWith("ingreso banco") ||
+            norm.startsWith("transferencia banco") ||
+            norm.startsWith("compra tarjeta") ||
+            norm.startsWith("ingreso tarjeta")
     }
 
     private fun chooseBetterMerchant(existing: String, incoming: String): String {

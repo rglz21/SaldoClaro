@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ImportExport
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
@@ -123,6 +124,7 @@ fun AnalyticsScreen(
     onOpenAddBudget: (CategoryEntity?) -> Unit,
     onRemoveBudget: (CategoryEntity) -> Unit,
     onOpenBackup: () -> Unit,
+    onExportMonthPdf: (year: Int, month: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val financeColors = LocalFinanceColors.current
@@ -285,24 +287,48 @@ fun AnalyticsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            OutlinedButton(
-                                onClick = onOpenBackup,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = financeColors.elevatedSurface,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("open_backup_button"),
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    Icons.Rounded.ImportExport,
-                                    contentDescription = stringResource(R.string.cd_backup_data),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text("Respaldo", style = MaterialTheme.typography.labelLarge)
+                                OutlinedButton(
+                                    onClick = { onExportMonthPdf(analytics.selectedYear, analytics.selectedMonth) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = financeColors.elevatedSurface,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("analytics_export_pdf_button"),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PictureAsPdf,
+                                        contentDescription = "Exportar estado mensual en PDF",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("PDF", style = MaterialTheme.typography.labelLarge)
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenBackup,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = financeColors.elevatedSurface,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("open_backup_button"),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ImportExport,
+                                        contentDescription = stringResource(R.string.cd_backup_data),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Respaldo", style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
 

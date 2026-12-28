@@ -15,6 +15,7 @@ import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.GoalContributionFundingMode
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.RecurringKind
 import com.example.data.model.SavingsGoalEntity
@@ -29,10 +30,12 @@ import com.example.util.CreditCardCycleCalculator
 import com.example.util.CreditCardPeriodHistoryItem
 import com.example.util.DateMath
 import com.example.util.FinanceFormatters
+import com.example.util.MonthlyPdfReportGenerator
 import com.example.util.NextDateInfo
 import com.example.util.PlannedContributionDraft
 import com.example.util.SavingsGoalHelper
 import com.example.util.SavingsGoalSummary
+import com.example.widget.FinanRWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +44,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.max
@@ -126,6 +130,7 @@ data class FinanceUiState(
     val goalContributions: List<GoalContributionEntity> = emptyList(),
     val goalSummaries: List<SavingsGoalSummary> = emptyList(),
     val pendingDetectedTransactions: List<PendingDetectedTransactionEntity> = emptyList(),
+    val merchantRules: List<MerchantRuleEntity> = emptyList(),
     val hideBalances: Boolean = false,
     val liquidTotal: Double = 0.0,
     val creditDebtTotal: Double = 0.0,
@@ -185,6 +190,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             runCatching {
                 repository.ensureSeeded(getApplication())
                 repository.cleanupOrphanedInstallmentPlans()
+                FinanRWidgetProvider.requestUpdate(getApplication())
             }
         }
     }
@@ -204,7 +210,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         repository.savingsGoals,
         repository.goalContributions,
         repository.pendingDetectedTransactions,
-    ) { base, goals, contributions, pendingDetected ->
+        repository.merchantRules,
+    ) { base, goals, contributions, pendingDetected, merchantRules ->
         CoreData(
             accounts = base.accounts,
             transactions = base.transactions,
@@ -214,6 +221,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             savingsGoals = goals,
             goalContributions = contributions,
             pendingDetectedTransactions = pendingDetected,
+            merchantRules = merchantRules,
         )
     }
 
@@ -242,6 +250,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val savingsGoals: List<SavingsGoalEntity>,
         val goalContributions: List<GoalContributionEntity>,
         val pendingDetectedTransactions: List<PendingDetectedTransactionEntity>,
+        val merchantRules: List<MerchantRuleEntity>,
     )
 
     fun togglePrivacy() {
@@ -254,6 +263,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     private fun postMessage(msg: String) {
         uiPrefs.value = uiPrefs.value.copy(snackbarMessage = msg)
+        FinanRWidgetProvider.requestUpdate(getApplication())
     }
 
     fun selectAnalyticsPeriod(period: AnalyticsPeriod) {
@@ -985,9 +995,73 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun deleteMerchantRule(normalizedKey: String) {
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteMerchantRule(normalizedKey)
+            }.onSuccess {
+                postMessage("Regla de comercio eliminada")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudo eliminar la regla")
+            }
+        }
+    }
+
+    fun clearAllMerchantRules() {
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteAllMerchantRules()
+            }.onSuccess {
+                postMessage("Todas las reglas aprendidas fueron borradas")
+            }.onFailure {
+                postMessage(it.message ?: "No se pudieron borrar las reglas")
+            }
+        }
+    }
+
     fun buildCsvExport(): String {
         val current = uiState.value
         return FinanceFormatters.buildCsvReport(current.accounts, current.transactions)
+    }
+
+    // --- Monthly Financial Statement PDF Export ---
+
+    suspend fun exportMonthlyPdfToUri(uri: Uri, year: Int, month: Int): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val app = getApplication<Application>()
+            val current = uiState.value
+            val reportData = MonthlyPdfReportGenerator.buildMonthlyReportData(
+                year = year,
+                month = month,
+                accounts = current.accounts,
+                transactions = current.transactions,
+                creditCardSummaries = current.creditCardSummaries,
+                goalSummaries = current.goalSummaries,
+            )
+            val stream = app.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("No se pudo abrir el destino para guardar el PDF.")
+            stream.use { output ->
+                MonthlyPdfReportGenerator.writeMonthlyReportPdf(output, reportData)
+            }
+            postMessage("PDF de ${reportData.monthTitle} guardado (${reportData.transactionRows.size} movimientos)")
+            reportData.transactionRows.size
+        }
+    }
+
+    suspend fun generateMonthlyPdfCacheFile(year: Int, month: Int): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val app = getApplication<Application>()
+            val current = uiState.value
+            val reportData = MonthlyPdfReportGenerator.buildMonthlyReportData(
+                year = year,
+                month = month,
+                accounts = current.accounts,
+                transactions = current.transactions,
+                creditCardSummaries = current.creditCardSummaries,
+                goalSummaries = current.goalSummaries,
+            )
+            MonthlyPdfReportGenerator.writeMonthlyReportToCacheFile(app, reportData)
+        }
     }
 
     // --- Full Backup Export & Import ---
@@ -1168,6 +1242,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             goalContributions = data.goalContributions,
             goalSummaries = goalSummaries,
             pendingDetectedTransactions = data.pendingDetectedTransactions,
+            merchantRules = data.merchantRules,
             hideBalances = prefs.hideBalances,
             liquidTotal = liquidTotal,
             creditDebtTotal = creditDebtTotal,

@@ -11,6 +11,7 @@ import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
@@ -272,4 +273,24 @@ interface FinanceDao {
 
     @Query("DELETE FROM pending_detected_transactions WHERE status != 'PENDING' AND detectedAtMillis < :olderThanMillis")
     suspend fun pruneProcessedDetectedTransactions(olderThanMillis: Long)
+
+    // --- Auto-Learned Merchant Classification Rules ---
+
+    @Query("SELECT * FROM merchant_rules ORDER BY updatedAtMillis DESC, useCount DESC")
+    fun observeMerchantRules(): Flow<List<MerchantRuleEntity>>
+
+    @Query("SELECT * FROM merchant_rules ORDER BY useCount DESC, updatedAtMillis DESC")
+    suspend fun getAllMerchantRulesOnce(): List<MerchantRuleEntity>
+
+    @Query("SELECT * FROM merchant_rules WHERE normalizedKey = :normalizedKey LIMIT 1")
+    suspend fun getMerchantRuleByKey(normalizedKey: String): MerchantRuleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMerchantRule(rule: MerchantRuleEntity)
+
+    @Query("DELETE FROM merchant_rules WHERE normalizedKey = :normalizedKey")
+    suspend fun deleteMerchantRuleByKey(normalizedKey: String)
+
+    @Query("DELETE FROM merchant_rules")
+    suspend fun deleteAllMerchantRules()
 }

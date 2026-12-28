@@ -3,4 +3,7 @@
     <cache-path
         name="receipt_scans"
         path="receipt_scans/" />
+    <cache-path
+        name="pdf_reports"
+        path="pdf_reports/" />
 </paths>

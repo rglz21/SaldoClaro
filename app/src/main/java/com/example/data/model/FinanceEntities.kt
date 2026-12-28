@@ -161,6 +161,21 @@ data class PendingDetectedTransactionEntity(
     val parsedSources: List<DetectedNotificationSource> get() = DetectedNotificationSource.parseCsv(detectedSources)
 }
 
+@Entity(tableName = "merchant_rules")
+data class MerchantRuleEntity(
+    @PrimaryKey val normalizedKey: String,
+    val displayMerchant: String,
+    val preferredTitle: String,
+    val accountId: Long,
+    val categoryName: String,
+    val transactionType: String = TransactionType.EXPENSE.name,
+    val useCount: Int = 1,
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+) {
+    val parsedTransactionType: TransactionType get() = TransactionType.fromName(transactionType)
+}
+
+
 /**
  * Resolves either a legacy FinanceCategory enum name (e.g. "FOOD") or a custom category name ("Restaurantes")
  * into its user-facing Spanish display name.

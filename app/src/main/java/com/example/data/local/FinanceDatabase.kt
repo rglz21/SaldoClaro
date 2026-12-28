@@ -11,6 +11,7 @@ import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.InstallmentPlanEntity
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PendingDetectedTransactionEntity
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
@@ -27,8 +28,9 @@ import com.example.data.model.TransactionEntity
         SavingsGoalEntity::class,
         GoalContributionEntity::class,
         PendingDetectedTransactionEntity::class,
+        MerchantRuleEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class FinanceDatabase : RoomDatabase() {
@@ -134,6 +136,25 @@ abstract class FinanceDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `merchant_rules` (
+                        `normalizedKey` TEXT NOT NULL PRIMARY KEY,
+                        `displayMerchant` TEXT NOT NULL,
+                        `preferredTitle` TEXT NOT NULL,
+                        `accountId` INTEGER NOT NULL,
+                        `categoryName` TEXT NOT NULL,
+                        `transactionType` TEXT NOT NULL,
+                        `useCount` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): FinanceDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -141,7 +162,14 @@ abstract class FinanceDatabase : RoomDatabase() {
                     FinanceDatabase::class.java,
                     "saldoclaro_finance.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                    )
                     .build()
                 INSTANCE = instance
                 instance
