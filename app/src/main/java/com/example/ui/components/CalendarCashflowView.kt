@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Handshake
@@ -1071,6 +1072,7 @@ private fun ProjectedEventCard(
     val financeColors = LocalFinanceColors.current
     val icon = when (event.kind) {
         ProjectedEventKind.ONE_TIME_PAYMENT -> Icons.Rounded.EventNote
+        ProjectedEventKind.ONE_TIME_INCOME -> Icons.Rounded.EventAvailable
         ProjectedEventKind.RECURRING_INCOME -> Icons.Rounded.TrendingUp
         ProjectedEventKind.SUBSCRIPTION -> Icons.Rounded.Subscriptions
         ProjectedEventKind.RECURRING_BILL -> Icons.Rounded.Bolt

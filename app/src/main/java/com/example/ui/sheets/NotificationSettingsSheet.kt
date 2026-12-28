@@ -322,8 +322,8 @@ fun NotificationSettingsSheet(
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     NotificationToggleRow(
-                        title = "Ingresos frecuentes",
-                        subtitle = "Salario y entradas programadas",
+                        title = "Ingresos únicos y frecuentes",
+                        subtitle = "Salario, bonos y entradas programadas",
                         checked = prefs.notifyRecurringIncomes,
                         enabled = prefs.enabled && hasPermission,
                         onCheckedChange = { updatePrefs(prefs.copy(notifyRecurringIncomes = it)) },

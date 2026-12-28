@@ -33,12 +33,13 @@ enum class TransactionType(val labelEs: String) {
 
 enum class RecurringKind(val labelEs: String) {
     ONE_TIME_PAYMENT("Pago único"),
+    ONE_TIME_INCOME("Ingreso único"),
     SUBSCRIPTION("Suscripción"),
     RECURRING_BILL("Pago frecuente"),
     RECURRING_INCOME("Ingreso frecuente");
 
-    val isIncome: Boolean get() = this == RECURRING_INCOME
-    val isOneTime: Boolean get() = this == ONE_TIME_PAYMENT
+    val isIncome: Boolean get() = this == RECURRING_INCOME || this == ONE_TIME_INCOME
+    val isOneTime: Boolean get() = this == ONE_TIME_PAYMENT || this == ONE_TIME_INCOME
 
     companion object {
         fun fromName(name: String): RecurringKind =

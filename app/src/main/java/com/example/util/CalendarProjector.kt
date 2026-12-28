@@ -12,6 +12,7 @@ import kotlin.math.min
 
 enum class ProjectedEventKind(val labelEs: String, val shortBadge: String) {
     ONE_TIME_PAYMENT("Pago único", "Único"),
+    ONE_TIME_INCOME("Ingreso único", "Ing. único"),
     RECURRING_INCOME("Ingreso frecuente", "Ingreso"),
     SUBSCRIPTION("Suscripción", "Suscrip."),
     RECURRING_BILL("Pago frecuente", "Pago"),
@@ -23,6 +24,7 @@ enum class ProjectedEventKind(val labelEs: String, val shortBadge: String) {
 
     val isScheduledPayment: Boolean
         get() = this == ONE_TIME_PAYMENT ||
+            this == ONE_TIME_INCOME ||
             this == RECURRING_INCOME ||
             this == SUBSCRIPTION ||
             this == RECURRING_BILL
@@ -92,7 +94,8 @@ object CalendarProjector {
             val isOneTime = item.recurringKind.isOneTime || item.recurrenceFrequency.isOneTime
             val kind = when (item.recurringKind) {
                 RecurringKind.ONE_TIME_PAYMENT -> ProjectedEventKind.ONE_TIME_PAYMENT
-                RecurringKind.RECURRING_INCOME -> ProjectedEventKind.RECURRING_INCOME
+                RecurringKind.ONE_TIME_INCOME -> ProjectedEventKind.ONE_TIME_INCOME
+                RecurringKind.RECURRING_INCOME -> if (isOneTime) ProjectedEventKind.ONE_TIME_INCOME else ProjectedEventKind.RECURRING_INCOME
                 RecurringKind.SUBSCRIPTION -> ProjectedEventKind.SUBSCRIPTION
                 RecurringKind.RECURRING_BILL -> if (isOneTime) ProjectedEventKind.ONE_TIME_PAYMENT else ProjectedEventKind.RECURRING_BILL
             }
@@ -114,7 +117,7 @@ object CalendarProjector {
                         id = "sched_${item.id}_${occMillis}_$idx",
                         dateMillis = occMillis,
                         title = item.name,
-                        subtitle = if (isOneTime) "Pago único · $accName" else "${item.recurrenceFrequency.labelEs} · $accName",
+                        subtitle = if (isOneTime) "${item.recurringKind.labelEs} · $accName" else "${item.recurrenceFrequency.labelEs} · $accName",
                         kind = kind,
                         amount = item.amount,
                         isInflow = item.recurringKind.isIncome,

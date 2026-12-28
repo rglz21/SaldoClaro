@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -144,6 +145,7 @@ fun AddScheduledSheet(
     var selectedCategory by remember(availableCategories, kind, editingPayment) {
         val targetName = editingPayment?.categoryLabel ?: when (kind) {
             RecurringKind.ONE_TIME_PAYMENT -> "Otros gastos"
+            RecurringKind.ONE_TIME_INCOME -> "Ingresos Extra"
             RecurringKind.SUBSCRIPTION -> "Suscripciones"
             RecurringKind.RECURRING_BILL -> "Servicios"
             RecurringKind.RECURRING_INCOME -> "Salario"
@@ -220,9 +222,11 @@ fun AddScheduledSheet(
             ) {
             Text(
                 text = when {
+                    editingPayment != null && kind == RecurringKind.ONE_TIME_INCOME -> "Editar ingreso único"
                     editingPayment != null && kind.isOneTime -> "Editar pago único"
                     editingPayment != null && kind.isIncome -> "Editar ingreso frecuente"
                     editingPayment != null -> "Editar pago programado"
+                    kind == RecurringKind.ONE_TIME_INCOME -> "Programar ingreso único"
                     kind.isOneTime -> "Programar pago único"
                     kind.isIncome -> "Programar ingreso frecuente"
                     else -> "Programar pago o suscripción"
@@ -238,6 +242,7 @@ fun AddScheduledSheet(
                 optionLeadingIcon = {
                     when (it) {
                         RecurringKind.ONE_TIME_PAYMENT -> Icons.Rounded.EventNote
+                        RecurringKind.ONE_TIME_INCOME -> Icons.Rounded.EventAvailable
                         RecurringKind.SUBSCRIPTION -> Icons.Rounded.Subscriptions
                         RecurringKind.RECURRING_BILL -> Icons.Rounded.Bolt
                         RecurringKind.RECURRING_INCOME -> Icons.Rounded.TrendingUp
@@ -296,6 +301,9 @@ fun AddScheduledSheet(
                     RecurringKind.ONE_TIME_PAYMENT -> listOf(
                         "Personalizado", "Pago a amigo / familiar", "Compra pendiente", "Cita médica", "Mantenimiento auto", "Regalo", "Trámite / Impuesto"
                     )
+                    RecurringKind.ONE_TIME_INCOME -> listOf(
+                        "Personalizado", "Bono / Aguinaldo", "Venta de artículo", "Pago de proyecto / Freelance", "Reembolso", "Comisión", "Regalo recibido"
+                    )
                     RecurringKind.SUBSCRIPTION -> listOf(
                         "Personalizado", "Netflix", "Spotify", "YouTube Premium", "Amazon Prime", "Google One", "iCloud+", "Gimnasio"
                     )
@@ -328,6 +336,7 @@ fun AddScheduledSheet(
                     Text(
                         when (kind) {
                             RecurringKind.ONE_TIME_PAYMENT -> "¿Qué pago debes hacer?"
+                            RecurringKind.ONE_TIME_INCOME -> "¿Qué ingreso único vas a recibir?"
                             RecurringKind.SUBSCRIPTION -> "Nombre de la suscripción"
                             RecurringKind.RECURRING_BILL -> "Nombre del pago frecuente"
                             RecurringKind.RECURRING_INCOME -> "Nombre del ingreso frecuente"
@@ -345,6 +354,7 @@ fun AddScheduledSheet(
 
             CalculatorAmountField(
                 label = when {
+                    kind == RecurringKind.ONE_TIME_INCOME -> "Monto a recibir ($)"
                     kind.isIncome -> "Monto por ingreso ($)"
                     kind.isOneTime -> "Monto a pagar ($)"
                     else -> "Monto por cobro ($)"
@@ -406,7 +416,11 @@ fun AddScheduledSheet(
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Pago de una sola vez: aparecerá en tu calendario y te notificaremos ese día para que no se te olvide.",
+                            text = if (kind.isIncome) {
+                                "Ingreso de una sola vez: aparecerá en tu calendario y te notificaremos ese día para que lo registres en tu cuenta."
+                            } else {
+                                "Pago de una sola vez: aparecerá en tu calendario y te notificaremos ese día para que no se te olvide."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -440,6 +454,7 @@ fun AddScheduledSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when {
+                                kind == RecurringKind.ONE_TIME_INCOME -> "Día en que esperas recibirlo"
                                 kind.isOneTime -> "Día en que debes pagar"
                                 kind.isIncome -> "Próxima fecha de ingreso"
                                 else -> "Próxima fecha de cobro"
@@ -528,6 +543,7 @@ fun AddScheduledSheet(
                         }
                         val fallbackCat = when (kind) {
                             RecurringKind.ONE_TIME_PAYMENT -> "Otros gastos"
+                            RecurringKind.ONE_TIME_INCOME -> "Ingresos Extra"
                             RecurringKind.SUBSCRIPTION -> "Suscripciones"
                             RecurringKind.RECURRING_BILL -> "Servicios"
                             RecurringKind.RECURRING_INCOME -> "Salario"

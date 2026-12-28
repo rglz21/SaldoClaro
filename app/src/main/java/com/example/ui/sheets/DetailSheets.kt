@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
@@ -1043,6 +1044,7 @@ fun ScheduledDetailSheet(
                     Icon(
                         imageVector = when (item.recurringKind) {
                             RecurringKind.ONE_TIME_PAYMENT -> Icons.Rounded.EventNote
+                            RecurringKind.ONE_TIME_INCOME -> Icons.Rounded.EventAvailable
                             RecurringKind.RECURRING_INCOME -> Icons.Rounded.TrendingUp
                             RecurringKind.SUBSCRIPTION -> Icons.Rounded.Subscriptions
                             RecurringKind.RECURRING_BILL -> Icons.Rounded.Bolt
@@ -1080,6 +1082,7 @@ fun ScheduledDetailSheet(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     DetailInfoRow(
                         label = when {
+                            isIncome && isOneTime -> "Monto a recibir"
                             isIncome -> "Monto por ingreso"
                             isOneTime -> "Monto a pagar"
                             else -> "Monto por cobro"
@@ -1122,12 +1125,13 @@ fun ScheduledDetailSheet(
                     DetailInfoRow("Categoría", item.categoryLabel)
                     DetailInfoRow(
                         label = when {
+                            isOneTime && isIncome -> "Fecha de ingreso"
                             isOneTime -> "Fecha de pago"
                             isIncome -> "Próximo ingreso"
                             else -> "Próximo cobro"
                         },
                         value = "${FinanceFormatters.fullDate(item.nextDueDateMillis)} (${when {
-                            !item.isActive && isOneTime -> "Pagado"
+                            !item.isActive && isOneTime -> if (isIncome) "Recibido" else "Pagado"
                             daysLeft < 0 -> "Vencido"
                             daysLeft == 0 -> "Hoy"
                             daysLeft == 1 -> "Mañana"

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -73,6 +74,7 @@ import com.example.util.FinanceFormatters
 private enum class ScheduledFilter(val labelEs: String) {
     ALL("Todos"),
     ONE_TIME("Pagos únicos"),
+    ONE_TIME_INCOMES("Ingresos únicos"),
     INCOMES("Ingresos frecuentes"),
     SUBSCRIPTIONS("Suscripciones"),
     BILLS("Pagos frecuentes"),
@@ -100,9 +102,16 @@ fun ScheduledScreen(
         when (filter) {
             ScheduledFilter.ALL -> state.scheduledPayments
             ScheduledFilter.ONE_TIME -> state.scheduledPayments.filter {
-                it.recurringKind == RecurringKind.ONE_TIME_PAYMENT || it.recurrenceFrequency.isOneTime
+                it.recurringKind == RecurringKind.ONE_TIME_PAYMENT ||
+                    (!it.recurringKind.isIncome && it.recurrenceFrequency.isOneTime)
             }
-            ScheduledFilter.INCOMES -> state.scheduledPayments.filter { it.recurringKind == RecurringKind.RECURRING_INCOME }
+            ScheduledFilter.ONE_TIME_INCOMES -> state.scheduledPayments.filter {
+                it.recurringKind == RecurringKind.ONE_TIME_INCOME ||
+                    (it.recurringKind.isIncome && it.recurrenceFrequency.isOneTime)
+            }
+            ScheduledFilter.INCOMES -> state.scheduledPayments.filter {
+                it.recurringKind == RecurringKind.RECURRING_INCOME && !it.recurrenceFrequency.isOneTime
+            }
             ScheduledFilter.SUBSCRIPTIONS -> state.scheduledPayments.filter { it.recurringKind == RecurringKind.SUBSCRIPTION }
             ScheduledFilter.BILLS -> state.scheduledPayments.filter {
                 it.recurringKind == RecurringKind.RECURRING_BILL && !it.recurrenceFrequency.isOneTime
@@ -218,60 +227,84 @@ fun ScheduledScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilledTonalButton(
-                            onClick = { onAddScheduled(RecurringKind.ONE_TIME_PAYMENT) },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = financeColors.elevatedSurface,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("scheduled_add_onetime_button"),
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(Icons.Rounded.EventNote, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Pago único", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            FilledTonalButton(
+                                onClick = { onAddScheduled(RecurringKind.ONE_TIME_PAYMENT) },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = financeColors.elevatedSurface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("scheduled_add_onetime_button"),
+                            ) {
+                                Icon(Icons.Rounded.EventNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Pago único", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            FilledTonalButton(
+                                onClick = { onAddScheduled(RecurringKind.ONE_TIME_INCOME) },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = financeColors.elevatedSurface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("scheduled_add_onetime_income_button"),
+                            ) {
+                                Icon(Icons.Rounded.EventAvailable, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Ingreso único", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
-                        FilledTonalButton(
-                            onClick = { onAddScheduled(RecurringKind.RECURRING_INCOME) },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = financeColors.elevatedSurface,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("scheduled_add_income_button"),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(Icons.Rounded.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Ingreso", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
-                        FilledTonalButton(
-                            onClick = { onAddScheduled(RecurringKind.SUBSCRIPTION) },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, financeColors.interactiveBorder),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = financeColors.elevatedSurface,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("scheduled_add_expense_button"),
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Frecuente", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            FilledTonalButton(
+                                onClick = { onAddScheduled(RecurringKind.RECURRING_INCOME) },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = financeColors.elevatedSurface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("scheduled_add_income_button"),
+                            ) {
+                                Icon(Icons.Rounded.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Ingreso frec.", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            FilledTonalButton(
+                                onClick = { onAddScheduled(RecurringKind.SUBSCRIPTION) },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, financeColors.interactiveBorder),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = financeColors.elevatedSurface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("scheduled_add_expense_button"),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Pago frec.", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
@@ -299,24 +332,29 @@ fun ScheduledScreen(
             item {
                 val isIncomeFilter = filter == ScheduledFilter.INCOMES
                 val isOneTimeFilter = filter == ScheduledFilter.ONE_TIME
+                val isOneTimeIncomeFilter = filter == ScheduledFilter.ONE_TIME_INCOMES
                 EmptyFinanceCard(
                     icon = when {
                         isOneTimeFilter -> Icons.Rounded.EventNote
+                        isOneTimeIncomeFilter -> Icons.Rounded.EventAvailable
                         isIncomeFilter -> Icons.Rounded.TrendingUp
                         else -> Icons.Rounded.EventRepeat
                     },
                     title = when {
                         isOneTimeFilter -> "Sin pagos únicos programados"
+                        isOneTimeIncomeFilter -> "Sin ingresos únicos programados"
                         isIncomeFilter -> "Sin ingresos frecuentes"
                         else -> "Sin movimientos programados"
                     },
                     subtitle = when {
                         isOneTimeFilter -> "Agenda cualquier pago puntual que debas hacer un día específico y te notificaremos ese día para que no se te olvide."
+                        isOneTimeIncomeFilter -> "Agenda un ingreso puntual que recibirás una sola vez (bono, venta, reembolso o cobro) para verlo en tu calendario y recibir recordatorio."
                         isIncomeFilter -> "Registra tus ingresos recurrentes como salario, quincena, alquileres o honorarios para proyectar tu flujo mensual."
-                        else -> "Asocia pagos únicos, suscripciones, pagos frecuentes e ingresos recurrentes a tus cuentas o tarjetas."
+                        else -> "Asocia pagos únicos, ingresos únicos, suscripciones, pagos frecuentes e ingresos recurrentes a tus cuentas o tarjetas."
                     },
                     actionLabel = when {
                         isOneTimeFilter -> "Programar pago único"
+                        isOneTimeIncomeFilter -> "Programar ingreso único"
                         isIncomeFilter -> "Programar ingreso frecuente"
                         else -> "Programar pago o suscripción"
                     },
@@ -325,6 +363,7 @@ fun ScheduledScreen(
                         onAddScheduled(
                             when (filter) {
                                 ScheduledFilter.ONE_TIME -> RecurringKind.ONE_TIME_PAYMENT
+                                ScheduledFilter.ONE_TIME_INCOMES -> RecurringKind.ONE_TIME_INCOME
                                 ScheduledFilter.INCOMES -> RecurringKind.RECURRING_INCOME
                                 ScheduledFilter.BILLS -> RecurringKind.RECURRING_BILL
                                 else -> RecurringKind.SUBSCRIPTION
@@ -345,6 +384,7 @@ fun ScheduledScreen(
                 val iconTint = MaterialTheme.colorScheme.onSurface
                 val iconVector = when (item.recurringKind) {
                     RecurringKind.ONE_TIME_PAYMENT -> Icons.Rounded.EventNote
+                    RecurringKind.ONE_TIME_INCOME -> Icons.Rounded.EventAvailable
                     RecurringKind.RECURRING_INCOME -> Icons.Rounded.TrendingUp
                     RecurringKind.SUBSCRIPTION -> Icons.Rounded.Subscriptions
                     RecurringKind.RECURRING_BILL -> Icons.Rounded.Bolt
@@ -438,7 +478,7 @@ fun ScheduledScreen(
                                         )
                                     } else if (isOneTime) {
                                         PillBadge(
-                                            text = "Completado",
+                                            text = if (isIncome) "Recibido" else "Completado",
                                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                             contentColor = MaterialTheme.colorScheme.onSurface,
                                         )

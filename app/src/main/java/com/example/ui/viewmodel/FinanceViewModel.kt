@@ -616,11 +616,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 repository.saveScheduledPayment(payment)
             }.onSuccess {
                 val label = payment.recurringKind.labelEs
+                val isOneTime = payment.recurringKind.isOneTime || payment.recurrenceFrequency.isOneTime
                 postMessage(
-                    if (payment.recurringKind.isOneTime || payment.recurrenceFrequency.isOneTime) {
-                        "Pago único \"${payment.name}\" programado para el ${FinanceFormatters.shortDate(payment.nextDueDateMillis)}"
-                    } else {
-                        "$label \"${payment.name}\" guardado"
+                    when {
+                        isOneTime && payment.recurringKind.isIncome ->
+                            "Ingreso único \"${payment.name}\" programado para el ${FinanceFormatters.shortDate(payment.nextDueDateMillis)}"
+                        isOneTime ->
+                            "Pago único \"${payment.name}\" programado para el ${FinanceFormatters.shortDate(payment.nextDueDateMillis)}"
+                        else ->
+                            "$label \"${payment.name}\" guardado"
                     }
                 )
                 viewModelScope.launch(Dispatchers.IO) {
@@ -665,6 +669,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             }.onSuccess {
                 val isOneTime = payment.recurringKind.isOneTime || payment.recurrenceFrequency.isOneTime
                 val msg = when {
+                    isOneTime && payment.recurringKind.isIncome -> "Ingreso único \"${payment.name}\" registrado y completado"
                     isOneTime -> "Pago único \"${payment.name}\" registrado y completado"
                     payment.recurringKind.isIncome -> "Ingreso de \"${payment.name}\" registrado y próxima fecha actualizada"
                     else -> "Pago de \"${payment.name}\" registrado y próxima fecha actualizada"
