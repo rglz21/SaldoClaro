@@ -15,7 +15,8 @@ import kotlinx.coroutines.runBlocking
 
 /**
  * RemoteViewsService backing the scrollable Google Calendar-style Agenda ListView
- * inside the FinanR Home Screen widget.
+ * inside the FinanR Home Screen widget, with a 3-tile daily summary header
+ * (Ingresado, Gastado, Flujo neto) at the start of every day.
  */
 class FinanRWidgetAgendaService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
@@ -33,7 +34,7 @@ private class FinanRWidgetAgendaFactory(
     private val colorExpense = Color.parseColor("#EF4444")
     private val colorGoal = Color.parseColor("#60A5FA")
     private val colorNeutral = Color.parseColor("#9AA0AE")
-    private val colorWeekdayToday = Color.parseColor("#F4F5F7")
+    private val colorPrimaryText = Color.parseColor("#F4F5F7")
     private val colorWeekdayMuted = Color.parseColor("#8A919E")
 
     override fun onCreate() {
@@ -58,7 +59,7 @@ private class FinanRWidgetAgendaFactory(
                     goalContributions = contributions,
                     transactions = transactions,
                     withinDays = 60,
-                    maxItems = 40,
+                    maxEvents = 40,
                 )
             }
         }.onFailure {
@@ -73,35 +74,83 @@ private class FinanRWidgetAgendaFactory(
     override fun getCount(): Int = rows.size
 
     override fun getViewAt(position: Int): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget_agenda_item)
-        val item = rows.getOrNull(position) ?: return views
+        val item = rows.getOrNull(position)
+            ?: return RemoteViews(context.packageName, R.layout.widget_agenda_item)
 
-        // Left date column (shown only on the first event of each day, Google Calendar Agenda style)
-        if (item.isFirstOfDay) {
-            views.setViewVisibility(R.id.agenda_date_col, View.VISIBLE)
-            views.setTextViewText(R.id.agenda_day_of_week, item.weekdayShort)
-            views.setTextColor(
-                R.id.agenda_day_of_week,
-                if (item.isToday) colorWeekdayToday else colorWeekdayMuted,
-            )
-            if (item.isToday) {
-                views.setViewVisibility(R.id.agenda_day_number_today, View.VISIBLE)
-                views.setViewVisibility(R.id.agenda_day_number_normal, View.GONE)
-                views.setTextViewText(R.id.agenda_day_number_today, item.dayNumberText)
-            } else {
-                views.setViewVisibility(R.id.agenda_day_number_today, View.GONE)
-                views.setViewVisibility(R.id.agenda_day_number_normal, View.VISIBLE)
-                views.setTextViewText(R.id.agenda_day_number_normal, item.dayNumberText)
-            }
-            if (item.showMonthLabel) {
-                views.setViewVisibility(R.id.agenda_month_short, View.VISIBLE)
-                views.setTextViewText(R.id.agenda_month_short, item.monthShort)
-            } else {
-                views.setViewVisibility(R.id.agenda_month_short, View.GONE)
-            }
-        } else {
-            views.setViewVisibility(R.id.agenda_date_col, View.INVISIBLE)
+        val fillInIntent = Intent().apply {
+            putExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, true)
         }
+
+        return when (item) {
+            is WidgetAgendaRow.DaySummary -> buildDaySummaryViews(item, fillInIntent)
+            is WidgetAgendaRow.EventItem -> buildEventItemViews(item, fillInIntent)
+        }
+    }
+
+    private fun buildDaySummaryViews(
+        item: WidgetAgendaRow.DaySummary,
+        fillInIntent: Intent,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_agenda_day_summary)
+
+        views.setTextViewText(R.id.agenda_summary_day_of_week, item.weekdayShort)
+        views.setTextColor(
+            R.id.agenda_summary_day_of_week,
+            if (item.isToday) colorPrimaryText else colorWeekdayMuted,
+        )
+        if (item.isToday) {
+            views.setViewVisibility(R.id.agenda_summary_day_today, View.VISIBLE)
+            views.setViewVisibility(R.id.agenda_summary_day_normal, View.GONE)
+            views.setTextViewText(R.id.agenda_summary_day_today, item.dayNumberText)
+        } else {
+            views.setViewVisibility(R.id.agenda_summary_day_today, View.GONE)
+            views.setViewVisibility(R.id.agenda_summary_day_normal, View.VISIBLE)
+            views.setTextViewText(R.id.agenda_summary_day_normal, item.dayNumberText)
+        }
+        if (item.showMonthLabel) {
+            views.setViewVisibility(R.id.agenda_summary_month_short, View.VISIBLE)
+            views.setTextViewText(R.id.agenda_summary_month_short, item.monthShort)
+        } else {
+            views.setViewVisibility(R.id.agenda_summary_month_short, View.GONE)
+        }
+
+        // Ingresado
+        views.setTextViewText(R.id.agenda_summary_income, item.incomeText)
+        views.setTextColor(
+            R.id.agenda_summary_income,
+            if (item.dayIncome > 0.004) colorIncome else colorPrimaryText,
+        )
+
+        // Gastado
+        views.setTextViewText(R.id.agenda_summary_expense, item.expenseText)
+        views.setTextColor(
+            R.id.agenda_summary_expense,
+            if (item.dayExpense > 0.004) colorExpense else colorPrimaryText,
+        )
+
+        // Flujo neto
+        views.setTextViewText(R.id.agenda_summary_net, item.netFlowText)
+        views.setTextColor(
+            R.id.agenda_summary_net,
+            when {
+                item.dayNetFlow > 0.004 -> colorIncome
+                item.dayNetFlow < -0.004 -> colorExpense
+                else -> colorPrimaryText
+            },
+        )
+
+        views.setOnClickFillInIntent(R.id.agenda_summary_root, fillInIntent)
+        return views
+    }
+
+    private fun buildEventItemViews(
+        item: WidgetAgendaRow.EventItem,
+        fillInIntent: Intent,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_agenda_item)
+
+        // Date column is shown on the DaySummary header row above; keep aligned & clean here
+        views.setViewVisibility(R.id.agenda_date_col, View.INVISIBLE)
 
         // Semantic left stripe
         views.setViewVisibility(
@@ -135,18 +184,13 @@ private class FinanRWidgetAgendaFactory(
             },
         )
 
-        // Tap any agenda item -> open FinanR Calendar
-        val fillInIntent = Intent().apply {
-            putExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, true)
-        }
         views.setOnClickFillInIntent(R.id.agenda_row_root, fillInIntent)
-
         return views
     }
 
     override fun getLoadingView(): RemoteViews? = null
 
-    override fun getViewTypeCount(): Int = 1
+    override fun getViewTypeCount(): Int = 2
 
     override fun getItemId(position: Int): Long = rows.getOrNull(position)?.id?.hashCode()?.toLong() ?: position.toLong()
 

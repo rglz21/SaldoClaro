@@ -1,6 +1,7 @@
 package com.example.widget
 
 import com.example.data.model.AccountEntity
+import com.example.data.model.AccountType
 import com.example.data.model.GoalContributionEntity
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
@@ -11,6 +12,7 @@ import com.example.util.DateMath
 import com.example.util.FinanceFormatters
 import com.example.util.ProjectedEventKind
 import java.util.Calendar
+import kotlin.math.abs
 
 enum class WidgetAgendaAccent {
     INCOME,
@@ -19,24 +21,41 @@ enum class WidgetAgendaAccent {
     NEUTRAL,
 }
 
-data class WidgetAgendaRow(
-    val id: String,
-    val dayMillis: Long,
-    val weekdayShort: String,
-    val dayNumberText: String,
-    val monthShort: String,
-    val isFirstOfDay: Boolean,
-    val isToday: Boolean,
-    val showMonthLabel: Boolean,
-    val title: String,
-    val subtitle: String,
-    val amountText: String,
-    val accent: WidgetAgendaAccent,
-)
+sealed class WidgetAgendaRow {
+    abstract val id: String
+    abstract val dayMillis: Long
+
+    data class DaySummary(
+        override val id: String,
+        override val dayMillis: Long,
+        val weekdayShort: String,
+        val dayNumberText: String,
+        val monthShort: String,
+        val isToday: Boolean,
+        val showMonthLabel: Boolean,
+        val dayIncome: Double,
+        val dayExpense: Double,
+        val dayNetFlow: Double,
+        val incomeText: String,
+        val expenseText: String,
+        val netFlowText: String,
+    ) : WidgetAgendaRow()
+
+    data class EventItem(
+        override val id: String,
+        override val dayMillis: Long,
+        val title: String,
+        val subtitle: String,
+        val amountText: String,
+        val accent: WidgetAgendaAccent,
+    ) : WidgetAgendaRow()
+}
 
 /**
  * Builds the flat list of upcoming agenda items (Google Calendar Agenda style)
- * for the FinanR Home Screen widget over the next [withinDays] days.
+ * for the FinanR Home Screen widget over the next [withinDays] days,
+ * prepending a compact 3-card daily summary (Ingresado, Gastado, Flujo neto)
+ * at the start of every day that has movements.
  */
 object WidgetAgendaBuilder {
 
@@ -54,6 +73,8 @@ object WidgetAgendaBuilder {
         val subtitle: String,
         val amountText: String,
         val accent: WidgetAgendaAccent,
+        val inflowAmount: Double = 0.0,
+        val outflowAmount: Double = 0.0,
     )
 
     fun buildUpcomingAgenda(
@@ -64,7 +85,7 @@ object WidgetAgendaBuilder {
         goalContributions: List<GoalContributionEntity> = emptyList(),
         transactions: List<TransactionEntity> = emptyList(),
         withinDays: Int = 60,
-        maxItems: Int = 40,
+        maxEvents: Int = 40,
     ): List<WidgetAgendaRow> {
         val accountMap = accounts.associateBy { it.id }
         val entries = mutableListOf<RawAgendaEntry>()
@@ -108,6 +129,8 @@ object WidgetAgendaBuilder {
                         subtitle = ev.subtitle,
                         amountText = amountText,
                         accent = accent,
+                        inflowAmount = if (ev.isInflow) ev.amount else 0.0,
+                        outflowAmount = if (ev.isOutflow) ev.amount else 0.0,
                     )
                 )
             }
@@ -119,16 +142,25 @@ object WidgetAgendaBuilder {
             .sortedByDescending { it.dateMillis }
             .forEach { tx ->
                 val dayMs = DateMath.startOfDay(tx.dateMillis)
-                val accName = accountMap[tx.accountId]?.name ?: "Cuenta"
-                val accent = when (tx.transactionType) {
-                    TransactionType.INCOME -> WidgetAgendaAccent.INCOME
-                    TransactionType.EXPENSE -> WidgetAgendaAccent.EXPENSE
-                    TransactionType.TRANSFER -> WidgetAgendaAccent.GOAL
+                val srcAcc = accountMap[tx.accountId]
+                val dstAcc = tx.destinationAccountId?.let { accountMap[it] }
+                val accName = srcAcc?.name ?: "Cuenta"
+                val isLentRepayment = tx.transactionType == TransactionType.TRANSFER &&
+                    srcAcc?.accountType == AccountType.LENT_LOAN &&
+                    dstAcc?.accountType?.isLiquidAsset == true
+                val accent = when {
+                    tx.transactionType == TransactionType.INCOME || isLentRepayment -> WidgetAgendaAccent.INCOME
+                    tx.transactionType == TransactionType.EXPENSE -> WidgetAgendaAccent.EXPENSE
+                    else -> WidgetAgendaAccent.GOAL
                 }
                 val amountText = when (tx.transactionType) {
                     TransactionType.INCOME -> "+${FinanceFormatters.currency(tx.amount)}"
                     TransactionType.EXPENSE -> "-${FinanceFormatters.currency(tx.amount)}"
-                    TransactionType.TRANSFER -> FinanceFormatters.currency(tx.amount)
+                    TransactionType.TRANSFER -> if (isLentRepayment) {
+                        "+${FinanceFormatters.currency(tx.amount)}"
+                    } else {
+                        FinanceFormatters.currency(tx.amount)
+                    }
                 }
                 entries.add(
                     RawAgendaEntry(
@@ -139,53 +171,85 @@ object WidgetAgendaBuilder {
                         subtitle = "Registrado · $accName",
                         amountText = amountText,
                         accent = accent,
+                        inflowAmount = if (tx.transactionType == TransactionType.INCOME || isLentRepayment) tx.amount else 0.0,
+                        outflowAmount = if (tx.transactionType == TransactionType.EXPENSE) tx.amount else 0.0,
                     )
                 )
             }
 
-        val sorted = entries
+        val sortedEvents = entries
             .sortedWith(compareBy<RawAgendaEntry> { it.dayMillis }.thenBy { it.sortPriority }.thenBy { it.title })
-            .take(maxItems)
+            .take(maxEvents)
+
+        if (sortedEvents.isEmpty()) return emptyList()
 
         val todayCal = Calendar.getInstance().apply { timeInMillis = todayStartMillis }
         val todayMonth = todayCal.get(Calendar.MONTH)
         val todayYear = todayCal.get(Calendar.YEAR)
 
-        var lastDayMillis = Long.MIN_VALUE
+        val groupedByDay = linkedMapOf<Long, MutableList<RawAgendaEntry>>()
+        sortedEvents.forEach { entry ->
+            groupedByDay.getOrPut(entry.dayMillis) { mutableListOf() }.add(entry)
+        }
+
+        val rows = mutableListOf<WidgetAgendaRow>()
         var lastMonthKey = -1
 
-        return sorted.map { entry ->
-            val cal = Calendar.getInstance().apply { timeInMillis = entry.dayMillis }
+        groupedByDay.forEach { (dayMs, dayEntries) ->
+            val cal = Calendar.getInstance().apply { timeInMillis = dayMs }
             val dayOfWeekIdx = cal.get(Calendar.DAY_OF_WEEK).coerceIn(1, 7)
             val dayOfMonth = cal.get(Calendar.DAY_OF_MONTH)
             val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
             val year = cal.get(Calendar.YEAR)
             val monthKey = year * 12 + monthIdx
 
-            val isFirstOfDay = entry.dayMillis != lastDayMillis
-            val isToday = entry.dayMillis == todayStartMillis
-            val showMonth = isFirstOfDay && (
-                (monthIdx != todayMonth || year != todayYear) &&
-                    (monthKey != lastMonthKey || lastDayMillis == Long.MIN_VALUE)
-                )
-
-            lastDayMillis = entry.dayMillis
+            val isToday = dayMs == todayStartMillis
+            val showMonth = (monthIdx != todayMonth || year != todayYear) &&
+                (monthKey != lastMonthKey || rows.isEmpty())
             lastMonthKey = monthKey
 
-            WidgetAgendaRow(
-                id = entry.id,
-                dayMillis = entry.dayMillis,
-                weekdayShort = if (isToday) "HOY" else spanishWeekdays[dayOfWeekIdx],
-                dayNumberText = dayOfMonth.toString(),
-                monthShort = spanishMonths[monthIdx],
-                isFirstOfDay = isFirstOfDay,
-                isToday = isToday,
-                showMonthLabel = showMonth,
-                title = entry.title,
-                subtitle = entry.subtitle,
-                amountText = entry.amountText,
-                accent = entry.accent,
+            val dayIncome = dayEntries.sumOf { it.inflowAmount }
+            val dayExpense = dayEntries.sumOf { it.outflowAmount }
+            val dayNetFlow = dayIncome - dayExpense
+
+            val netFlowText = when {
+                dayNetFlow > 0.004 -> "+${FinanceFormatters.currency(dayNetFlow)}"
+                dayNetFlow < -0.004 -> "-${FinanceFormatters.currency(abs(dayNetFlow))}"
+                else -> FinanceFormatters.currency(0.0)
+            }
+
+            rows.add(
+                WidgetAgendaRow.DaySummary(
+                    id = "summary_$dayMs",
+                    dayMillis = dayMs,
+                    weekdayShort = if (isToday) "HOY" else spanishWeekdays[dayOfWeekIdx],
+                    dayNumberText = dayOfMonth.toString(),
+                    monthShort = spanishMonths[monthIdx],
+                    isToday = isToday,
+                    showMonthLabel = showMonth,
+                    dayIncome = dayIncome,
+                    dayExpense = dayExpense,
+                    dayNetFlow = dayNetFlow,
+                    incomeText = FinanceFormatters.currency(dayIncome),
+                    expenseText = FinanceFormatters.currency(dayExpense),
+                    netFlowText = netFlowText,
+                )
             )
+
+            dayEntries.forEach { entry ->
+                rows.add(
+                    WidgetAgendaRow.EventItem(
+                        id = entry.id,
+                        dayMillis = entry.dayMillis,
+                        title = entry.title,
+                        subtitle = entry.subtitle,
+                        amountText = entry.amountText,
+                        accent = entry.accent,
+                    )
+                )
+            }
         }
+
+        return rows
     }
 }

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.saldoclaro.kvnrxp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 23
-    versionName = "2.20"
+    versionCode = 24
+    versionName = "2.21"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

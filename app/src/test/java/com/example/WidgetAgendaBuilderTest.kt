@@ -7,9 +7,12 @@ import com.example.data.model.RecurrenceFrequency
 import com.example.data.model.RecurringKind
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.ScheduledPaymentEntity
+import com.example.data.model.TransactionEntity
+import com.example.data.model.TransactionType
 import com.example.util.DateMath
 import com.example.widget.WidgetAgendaAccent
 import com.example.widget.WidgetAgendaBuilder
+import com.example.widget.WidgetAgendaRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,7 +22,7 @@ import java.util.Calendar
 class WidgetAgendaBuilderTest {
 
     @Test
-    fun buildsGroupedAgendaWithTodayBadgeCrossMonthLabelsAndSemanticAccents() {
+    fun buildsGroupedAgendaWithPerDaySummaryCardsCrossMonthLabelsAndSemanticAccents() {
         // Dec 31, 2026
         val dec31 = DateMath.startOfMonth(2026, Calendar.DECEMBER) + 30L * 86_400_000L
         val jan02 = dec31 + 2L * 86_400_000L
@@ -91,42 +94,64 @@ class WidgetAgendaBuilderTest {
             ),
         )
 
+        val txs = listOf(
+            TransactionEntity(
+                id = 99L,
+                title = "Cashback",
+                amount = 3.52,
+                type = TransactionType.INCOME.name,
+                category = "Otros",
+                accountId = 1L,
+                dateMillis = dec31 + 3_600_000L,
+            ),
+        )
+
         val rows = WidgetAgendaBuilder.buildUpcomingAgenda(
             todayStartMillis = dec31,
             accounts = listOf(debit),
             scheduledPayments = scheduled,
             savingsGoals = listOf(goal),
             goalContributions = contribs,
+            transactions = txs,
             withinDays = 10,
         )
 
-        // Expect 4 rows: 2 on Dec 31 (paid goal excluded), 2 on Jan 2 (Internet + unpaid goal)
-        assertEquals(4, rows.size)
+        // Expect 7 rows total:
+        // [0] DaySummary Dec 31 (income 453.52, expense 100.23, net +353.29)
+        // [1..3] 3 events on Dec 31 (Bono, Diezmo, Cashback; paid goal excluded)
+        // [4] DaySummary Jan 2 (income 0.0, expense 35.0, net -35.0)
+        // [5..6] 2 events on Jan 2 (Internet, Fondo Viaje)
+        assertEquals(7, rows.size)
 
-        // First row on Dec 31 -> Today, isFirstOfDay = true
-        assertTrue(rows[0].isToday)
-        assertTrue(rows[0].isFirstOfDay)
-        assertEquals("HOY", rows[0].weekdayShort)
-        assertEquals("31", rows[0].dayNumberText)
-        assertEquals(WidgetAgendaAccent.INCOME, rows[0].accent)
-        assertTrue(rows[0].amountText.startsWith("+"))
+        val decSummary = rows[0] as WidgetAgendaRow.DaySummary
+        assertTrue(decSummary.isToday)
+        assertEquals("HOY", decSummary.weekdayShort)
+        assertEquals("31", decSummary.dayNumberText)
+        assertEquals(453.52, decSummary.dayIncome, 0.01)
+        assertEquals(100.23, decSummary.dayExpense, 0.01)
+        assertEquals(353.29, decSummary.dayNetFlow, 0.01)
+        assertTrue(decSummary.netFlowText.startsWith("+"))
 
-        // Second row on Dec 31 -> grouped under same day, isFirstOfDay = false
-        assertTrue(rows[1].isToday)
-        assertFalse(rows[1].isFirstOfDay)
-        assertEquals(WidgetAgendaAccent.EXPENSE, rows[1].accent)
-        assertTrue(rows[1].amountText.startsWith("-"))
+        val firstDecEvent = rows[1] as WidgetAgendaRow.EventItem
+        assertEquals(WidgetAgendaAccent.INCOME, firstDecEvent.accent)
+        assertTrue(firstDecEvent.amountText.startsWith("+"))
 
-        // Third row on Jan 2 -> new day in new month -> showMonthLabel = true ("ENE")
-        assertFalse(rows[2].isToday)
-        assertTrue(rows[2].isFirstOfDay)
-        assertTrue(rows[2].showMonthLabel)
-        assertEquals("ENE", rows[2].monthShort)
-        assertEquals("2", rows[2].dayNumberText)
+        val secondDecEvent = rows[2] as WidgetAgendaRow.EventItem
+        assertEquals(WidgetAgendaAccent.EXPENSE, secondDecEvent.accent)
+        assertTrue(secondDecEvent.amountText.startsWith("-"))
 
-        // Fourth row on Jan 2 -> Goal contribution grouped under Jan 2
-        assertFalse(rows[3].isFirstOfDay)
-        assertEquals(WidgetAgendaAccent.GOAL, rows[3].accent)
-        assertTrue(rows[3].title.contains("Fondo Viaje"))
+        val janSummary = rows[4] as WidgetAgendaRow.DaySummary
+        assertFalse(janSummary.isToday)
+        assertTrue(janSummary.showMonthLabel)
+        assertEquals("ENE", janSummary.monthShort)
+        assertEquals("2", janSummary.dayNumberText)
+        assertEquals(0.0, janSummary.dayIncome, 0.01)
+        assertEquals(35.0, janSummary.dayExpense, 0.01)
+        assertEquals(-35.0, janSummary.dayNetFlow, 0.01)
+        assertTrue(janSummary.netFlowText.startsWith("-"))
+
+        val janGoalEvent = rows[6] as WidgetAgendaRow.EventItem
+        assertEquals(WidgetAgendaAccent.GOAL, janGoalEvent.accent)
+        assertTrue(janGoalEvent.title.contains("Fondo Viaje"))
     }
 }
