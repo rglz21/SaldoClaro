@@ -188,17 +188,29 @@ private data class GoalSheetRequest(
 )
 
 class MainActivity : ComponentActivity() {
+    private var openCalendarSignal = mutableStateOf(false)
     private var openPendingSignal = mutableStateOf(false)
+    private var widgetAddIncomeSignal = mutableStateOf(false)
     private var widgetAddExpenseSignal = mutableStateOf(false)
+    private var widgetAddTransferSignal = mutableStateOf(false)
     private var widgetScanReceiptSignal = mutableStateOf(false)
 
     private fun consumeIntentExtras(incoming: Intent?) {
         if (incoming == null) return
+        if (incoming.getBooleanExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, false)) {
+            openCalendarSignal.value = true
+        }
         if (incoming.getBooleanExtra(AutoDetectPreferencesManager.EXTRA_OPEN_PENDING, false)) {
             openPendingSignal.value = true
         }
+        if (incoming.getBooleanExtra(FinanRWidgetProvider.EXTRA_WIDGET_OPEN_ADD_INCOME, false)) {
+            widgetAddIncomeSignal.value = true
+        }
         if (incoming.getBooleanExtra(FinanRWidgetProvider.EXTRA_WIDGET_OPEN_ADD_EXPENSE, false)) {
             widgetAddExpenseSignal.value = true
+        }
+        if (incoming.getBooleanExtra(FinanRWidgetProvider.EXTRA_WIDGET_OPEN_ADD_TRANSFER, false)) {
+            widgetAddTransferSignal.value = true
         }
         if (incoming.getBooleanExtra(FinanRWidgetProvider.EXTRA_WIDGET_OPEN_SCAN_RECEIPT, false)) {
             widgetScanReceiptSignal.value = true
@@ -211,16 +223,20 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        val openCalendar = intent?.getBooleanExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, false) == true
         consumeIntentExtras(intent)
         setContent {
             SaldoClaroTheme(darkTheme = true) {
                 SaldoClaroApp(
-                    openCalendarOnStart = openCalendar,
+                    openCalendarSignal = openCalendarSignal.value,
+                    onConsumeOpenCalendarSignal = { openCalendarSignal.value = false },
                     openPendingSignal = openPendingSignal.value,
                     onConsumeOpenPendingSignal = { openPendingSignal.value = false },
+                    widgetAddIncomeSignal = widgetAddIncomeSignal.value,
+                    onConsumeWidgetAddIncomeSignal = { widgetAddIncomeSignal.value = false },
                     widgetAddExpenseSignal = widgetAddExpenseSignal.value,
                     onConsumeWidgetAddExpenseSignal = { widgetAddExpenseSignal.value = false },
+                    widgetAddTransferSignal = widgetAddTransferSignal.value,
+                    onConsumeWidgetAddTransferSignal = { widgetAddTransferSignal.value = false },
                     widgetScanReceiptSignal = widgetScanReceiptSignal.value,
                     onConsumeWidgetScanReceiptSignal = { widgetScanReceiptSignal.value = false },
                 )
@@ -238,11 +254,16 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SaldoClaroApp(
-    openCalendarOnStart: Boolean = false,
+    openCalendarSignal: Boolean = false,
+    onConsumeOpenCalendarSignal: () -> Unit = {},
     openPendingSignal: Boolean = false,
     onConsumeOpenPendingSignal: () -> Unit = {},
+    widgetAddIncomeSignal: Boolean = false,
+    onConsumeWidgetAddIncomeSignal: () -> Unit = {},
     widgetAddExpenseSignal: Boolean = false,
     onConsumeWidgetAddExpenseSignal: () -> Unit = {},
+    widgetAddTransferSignal: Boolean = false,
+    onConsumeWidgetAddTransferSignal: () -> Unit = {},
     widgetScanReceiptSignal: Boolean = false,
     onConsumeWidgetScanReceiptSignal: () -> Unit = {},
     viewModel: FinanceViewModel = viewModel(),
@@ -281,6 +302,22 @@ fun SaldoClaroApp(
         }
     }
 
+    // Sub-view modes
+    var transactionsViewMode by remember { mutableStateOf(TransactionsViewMode.CALENDAR) }
+    var analyticsTabMode by remember { mutableStateOf(AnalyticsTabMode.ANALYTICS) }
+
+    LaunchedEffect(openCalendarSignal) {
+        if (openCalendarSignal) {
+            transactionsViewMode = TransactionsViewMode.CALENDAR
+            navController.navigate(ROUTE_TRANSACTIONS) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+            onConsumeOpenCalendarSignal()
+        }
+    }
+
     LaunchedEffect(openPendingSignal) {
         if (openPendingSignal) {
             showPendingConfirmationsSheet = true
@@ -288,10 +325,24 @@ fun SaldoClaroApp(
         }
     }
 
+    LaunchedEffect(widgetAddIncomeSignal) {
+        if (widgetAddIncomeSignal) {
+            movementSheet = MovementSheetRequest(mode = MovementSheetMode.INCOME)
+            onConsumeWidgetAddIncomeSignal()
+        }
+    }
+
     LaunchedEffect(widgetAddExpenseSignal) {
         if (widgetAddExpenseSignal) {
             movementSheet = MovementSheetRequest(mode = MovementSheetMode.EXPENSE)
             onConsumeWidgetAddExpenseSignal()
+        }
+    }
+
+    LaunchedEffect(widgetAddTransferSignal) {
+        if (widgetAddTransferSignal) {
+            movementSheet = MovementSheetRequest(mode = MovementSheetMode.TRANSFER)
+            onConsumeWidgetAddTransferSignal()
         }
     }
 
@@ -304,10 +355,6 @@ fun SaldoClaroApp(
             onConsumeWidgetScanReceiptSignal()
         }
     }
-
-    // Sub-view modes
-    var transactionsViewMode by remember { mutableStateOf(TransactionsViewMode.CALENDAR) }
-    var analyticsTabMode by remember { mutableStateOf(AnalyticsTabMode.ANALYTICS) }
 
     // Drill-down Detail Sheets
     var detailAccountId by remember { mutableStateOf<Long?>(null) }
@@ -327,14 +374,6 @@ fun SaldoClaroApp(
             if (prefs.enabled && PaymentNotificationManager.hasNotificationPermission(context)) {
                 PaymentNotificationManager.scheduleDailyReminder(context)
                 PaymentNotificationManager.checkAndNotifyDueToday(context)
-            }
-        }
-        if (openCalendarOnStart) {
-            transactionsViewMode = TransactionsViewMode.CALENDAR
-            navController.navigate(ROUTE_TRANSACTIONS) {
-                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
             }
         }
     }

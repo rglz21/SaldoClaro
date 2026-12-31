@@ -6,23 +6,26 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.FinanceDatabase
-import com.example.data.model.AccountType
-import com.example.data.model.TransactionType
 import com.example.notifications.AutoDetectPreferencesManager
-import com.example.util.DateMath
-import com.example.util.FinanceFormatters
+import com.example.notifications.PaymentNotificationManager
+import com.example.util.MonthlyPdfReportGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 /**
- * FinanR Home Screen Widget showing live available balance, current month income & expenses,
- * pending auto-detected confirmations badge, and one-tap "+ Gasto" and "Escanear" shortcuts.
+ * FinanR Home Screen Widget:
+ * - Top capsule: 3 quick action buttons (Ingreso +, Gasto -, Transferir) + "Compras sin confirmar" bar with count badge
+ * - Bottom section: Google Calendar-style scrollable agenda listing upcoming scheduled payments, incomes,
+ *   credit card dates, loan installments, and savings goal contributions.
  */
 class FinanRWidgetProvider : AppWidgetProvider() {
 
@@ -35,96 +38,83 @@ class FinanRWidgetProvider : AppWidgetProvider() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val snapshot = loadSnapshot(context.applicationContext)
+                val appContext = context.applicationContext
+                val dao = FinanceDatabase.getInstance(appContext).financeDao()
+                val pendingCount = dao.countPendingDetectedTransactions()
+
                 appWidgetIds.forEach { widgetId ->
-                    val views = buildRemoteViews(context.applicationContext, snapshot)
+                    val views = buildRemoteViews(appContext, widgetId, pendingCount)
                     appWidgetManager.updateAppWidget(widgetId, views)
                 }
+                appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_agenda_list)
             } finally {
                 pendingResult.finish()
             }
         }
     }
 
-    private data class WidgetSnapshot(
-        val liquidTotal: Double,
-        val monthIncome: Double,
-        val monthExpense: Double,
-        val pendingCount: Int,
-    )
-
-    private suspend fun loadSnapshot(context: Context): WidgetSnapshot {
-        val dao = FinanceDatabase.getInstance(context).financeDao()
-        val accounts = dao.getAllAccountsOnce()
-        val transactions = dao.getAllTransactionsOnce()
-        val pendingCount = dao.countPendingDetectedTransactions()
-
-        val liquidTotal = accounts
-            .filter { it.accountType.isLiquidAsset }
-            .sumOf { it.balance }
-
-        val monthStart = DateMath.startOfCurrentMonth()
-        val accountTypeMap = accounts.associate { it.id to it.accountType }
-        val monthTxs = transactions.filter { it.dateMillis >= monthStart }
-
-        val monthIncome = monthTxs
-            .filter { tx ->
-                tx.transactionType == TransactionType.INCOME ||
-                    (tx.transactionType == TransactionType.TRANSFER &&
-                        accountTypeMap[tx.accountId] == AccountType.LENT_LOAN &&
-                        accountTypeMap[tx.destinationAccountId]?.isLiquidAsset == true)
-            }
-            .sumOf { it.amount }
-
-        val monthExpense = monthTxs
-            .filter { it.transactionType == TransactionType.EXPENSE }
-            .sumOf { it.amount }
-
-        return WidgetSnapshot(
-            liquidTotal = liquidTotal,
-            monthIncome = monthIncome,
-            monthExpense = monthExpense,
-            pendingCount = pendingCount,
-        )
-    }
-
     private fun buildRemoteViews(
         context: Context,
-        snapshot: WidgetSnapshot,
+        appWidgetId: Int,
+        pendingCount: Int,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_finanr_summary)
 
-        views.setTextViewText(R.id.widget_balance_amount, FinanceFormatters.currency(snapshot.liquidTotal))
-        views.setTextViewText(R.id.widget_month_income, "+${FinanceFormatters.currency(snapshot.monthIncome)}")
-        views.setTextViewText(R.id.widget_month_expense, "-${FinanceFormatters.currency(snapshot.monthExpense)}")
-
-        if (snapshot.pendingCount > 0) {
-            val badgeLabel = if (snapshot.pendingCount == 1) {
-                "1 por confirmar"
-            } else {
-                "${snapshot.pendingCount} por confirmar"
-            }
-            views.setViewVisibility(R.id.widget_pending_badge, View.VISIBLE)
-            views.setTextViewText(R.id.widget_pending_badge, badgeLabel)
+        // Pending detected purchases badge (circular red when > 0, muted dark circle when 0)
+        if (pendingCount > 0) {
+            val badgeText = if (pendingCount > 99) "99+" else pendingCount.toString()
+            views.setViewVisibility(R.id.widget_pending_badge_active, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_pending_badge_zero, View.GONE)
+            views.setTextViewText(R.id.widget_pending_badge_active, badgeText)
         } else {
-            views.setViewVisibility(R.id.widget_pending_badge, View.GONE)
+            views.setViewVisibility(R.id.widget_pending_badge_active, View.GONE)
+            views.setViewVisibility(R.id.widget_pending_badge_zero, View.VISIBLE)
+            views.setTextViewText(R.id.widget_pending_badge_zero, "0")
         }
 
-        // Tap card -> open FinanR normally
-        views.setOnClickPendingIntent(
-            R.id.widget_root,
-            createActivityPendingIntent(context, REQUEST_OPEN_APP),
+        // Agenda section header month subtitle
+        val cal = Calendar.getInstance()
+        val monthTitle = MonthlyPdfReportGenerator.formatMonthTitle(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
         )
+        views.setTextViewText(R.id.widget_agenda_title, "Agenda · $monthTitle")
 
-        // Tap pending badge -> open Por confirmar sheet
+        // Bind scrollable ListView to FinanRWidgetAgendaService
+        val serviceIntent = Intent(context, FinanRWidgetAgendaService::class.java).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+        }
+        views.setRemoteAdapter(R.id.widget_agenda_list, serviceIntent)
+        views.setEmptyView(R.id.widget_agenda_list, R.id.widget_agenda_empty)
+
+        // Click template for agenda rows -> opens FinanR Calendar
+        val templateIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, true)
+        }
+        val templateFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val agendaItemTemplate = PendingIntent.getActivity(
+            context,
+            REQUEST_OPEN_CALENDAR_ITEM,
+            templateIntent,
+            templateFlags,
+        )
+        views.setPendingIntentTemplate(R.id.widget_agenda_list, agendaItemTemplate)
+
+        // 1. Button: Ingreso (+)
         views.setOnClickPendingIntent(
-            R.id.widget_pending_badge,
-            createActivityPendingIntent(context, REQUEST_OPEN_PENDING) {
-                putExtra(AutoDetectPreferencesManager.EXTRA_OPEN_PENDING, true)
+            R.id.widget_btn_add_income,
+            createActivityPendingIntent(context, REQUEST_ADD_INCOME) {
+                putExtra(EXTRA_WIDGET_OPEN_ADD_INCOME, true)
             },
         )
 
-        // Tap "+ Gasto" -> open AddTransactionSheet directly in Expense mode
+        // 2. Button: Gasto (-)
         views.setOnClickPendingIntent(
             R.id.widget_btn_add_expense,
             createActivityPendingIntent(context, REQUEST_ADD_EXPENSE) {
@@ -132,13 +122,28 @@ class FinanRWidgetProvider : AppWidgetProvider() {
             },
         )
 
-        // Tap "Escanear" -> open AddTransactionSheet and launch scanner dialog immediately
+        // 3. Button: Transferir
         views.setOnClickPendingIntent(
-            R.id.widget_btn_scan_receipt,
-            createActivityPendingIntent(context, REQUEST_SCAN_RECEIPT) {
-                putExtra(EXTRA_WIDGET_OPEN_SCAN_RECEIPT, true)
+            R.id.widget_btn_add_transfer,
+            createActivityPendingIntent(context, REQUEST_ADD_TRANSFER) {
+                putExtra(EXTRA_WIDGET_OPEN_ADD_TRANSFER, true)
             },
         )
+
+        // 4. Bar: Compras sin confirmar -> opens PendingTransactionsSheet (confirm or discard)
+        views.setOnClickPendingIntent(
+            R.id.widget_pending_bar,
+            createActivityPendingIntent(context, REQUEST_OPEN_PENDING) {
+                putExtra(AutoDetectPreferencesManager.EXTRA_OPEN_PENDING, true)
+            },
+        )
+
+        // 5. Agenda header & empty state -> opens FinanR Calendar
+        val openCalendarIntent = createActivityPendingIntent(context, REQUEST_OPEN_CALENDAR) {
+            putExtra(PaymentNotificationManager.EXTRA_OPEN_CALENDAR, true)
+        }
+        views.setOnClickPendingIntent(R.id.widget_agenda_header, openCalendarIntent)
+        views.setOnClickPendingIntent(R.id.widget_agenda_empty, openCalendarIntent)
 
         return views
     }
@@ -161,16 +166,21 @@ class FinanRWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        const val EXTRA_WIDGET_OPEN_ADD_INCOME = "extra_widget_open_add_income"
         const val EXTRA_WIDGET_OPEN_ADD_EXPENSE = "extra_widget_open_add_expense"
+        const val EXTRA_WIDGET_OPEN_ADD_TRANSFER = "extra_widget_open_add_transfer"
         const val EXTRA_WIDGET_OPEN_SCAN_RECEIPT = "extra_widget_open_scan_receipt"
 
-        private const val REQUEST_OPEN_APP = 7101
-        private const val REQUEST_OPEN_PENDING = 7102
-        private const val REQUEST_ADD_EXPENSE = 7103
-        private const val REQUEST_SCAN_RECEIPT = 7104
+        private const val REQUEST_ADD_INCOME = 7101
+        private const val REQUEST_ADD_EXPENSE = 7102
+        private const val REQUEST_ADD_TRANSFER = 7103
+        private const val REQUEST_OPEN_PENDING = 7104
+        private const val REQUEST_OPEN_CALENDAR = 7105
+        private const val REQUEST_OPEN_CALENDAR_ITEM = 7106
 
         /**
-         * Requests an immediate refresh of all active FinanR Home Screen widgets.
+         * Requests an immediate refresh of all active FinanR Home Screen widgets
+         * and their scrollable agenda list.
          */
         fun requestUpdate(context: Context) {
             runCatching {
@@ -184,6 +194,7 @@ class FinanRWidgetProvider : AppWidgetProvider() {
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
                 }
                 appContext.sendBroadcast(intent)
+                manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_agenda_list)
             }
         }
     }

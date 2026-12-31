@@ -36,6 +36,6 @@
     <string name="cd_back">Volver</string>
     <string name="cd_export_report">Exportar reporte financiero en CSV</string>
     <string name="cd_backup_data">Importar o exportar respaldo completo</string>
-    <string name="widget_finanr_label">Resumen FinanR</string>
-    <string name="widget_finanr_description">Muestra tu saldo disponible, ingresos y gastos del mes, y accesos rápidos para agregar gasto o escanear recibo.</string>
+    <string name="widget_finanr_label">Agenda FinanR</string>
+    <string name="widget_finanr_description">Accesos rápidos de ingreso, gasto y transferencia, compras sin confirmar y calendario tipo agenda de tus próximos movimientos.</string>
 </resources>

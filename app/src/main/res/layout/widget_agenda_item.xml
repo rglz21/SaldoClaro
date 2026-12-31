@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/agenda_row_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="2dp"
+    android:paddingTop="1dp"
+    android:paddingEnd="2dp"
+    android:paddingBottom="1dp">
+
+    <!-- Left Date Column (Google Calendar Agenda style: weekday + day circle/number + optional month) -->
+    <LinearLayout
+        android:id="@+id/agenda_date_col"
+        android:layout_width="42dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/agenda_day_of_week"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="JUE"
+            android:textColor="#8A919E"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <!-- Highlighted white circle for Today -->
+        <TextView
+            android:id="@+id/agenda_day_number_today"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginTop="2dp"
+            android:background="@drawable/widget_agenda_today_circle"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="31"
+            android:textColor="#0D0E11"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- Normal day number for upcoming days -->
+        <TextView
+            android:id="@+id/agenda_day_number_normal"
+            android:layout_width="wrap_content"
+            android:layout_height="22dp"
+            android:layout_marginTop="1dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="01"
+            android:textColor="#F4F5F7"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="visible" />
+
+        <TextView
+            android:id="@+id/agenda_month_short"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="ENE"
+            android:textColor="#6B7280"
+            android:textSize="8.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Right Event Card -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:background="@drawable/widget_agenda_card_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="7dp">
+
+        <!-- Left Semantic Accent Bar -->
+        <ImageView
+            android:id="@+id/agenda_stripe_income"
+            android:layout_width="3dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/widget_agenda_stripe_income"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/agenda_stripe_expense"
+            android:layout_width="3dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/widget_agenda_stripe_expense"
+            android:visibility="visible" />
+
+        <ImageView
+            android:id="@+id/agenda_stripe_goal"
+            android:layout_width="3dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/widget_agenda_stripe_goal"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/agenda_stripe_neutral"
+            android:layout_width="3dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/widget_agenda_stripe_neutral"
+            android:visibility="gone" />
+
+        <!-- Event Title & Subtitle -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/agenda_event_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Diezmo"
+                android:textColor="#F4F5F7"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/agenda_event_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Pago frecuente · Agrícola"
+                android:textColor="#8A919E"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Right Monospaced Amount -->
+        <TextView
+            android:id="@+id/agenda_event_amount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:text="-$100.23"
+            android:textColor="#EF4444"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>
